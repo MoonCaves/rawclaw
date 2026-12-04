@@ -17,8 +17,8 @@ func TestDetect(t *testing.T) {
 		path string
 		want bool
 	}{
-		{"/Users/jay-m4/.local/share/opencode/opencode.db", true},
-		{"/Users/jay-m4/.local/share/opencode/opencode.db#ses_123", true},
+		{"/Users/tester/.local/share/opencode/opencode.db", true},
+		{"/Users/tester/.local/share/opencode/opencode.db#ses_123", true},
 		{"/data/opencode/sessions.db", true},
 		{"/home/user/.claude/projects/proj/session.jsonl", false},
 		{"/tmp/test.txt", false},
