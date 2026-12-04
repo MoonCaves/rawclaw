@@ -1513,7 +1513,7 @@ func TestExactIndexMigrationAndTriggers(t *testing.T) {
 	// 1. Insert messages before exact index migration
 	if _, err := con.Exec(
 		`INSERT INTO messages(session_id,role,content,ts,ts_iso,uuid) VALUES
-		   ('auth-session','user','landing on auth-token in /Users/jay/code',100,'2026-01-01T10:00:00Z','u1'),
+		   ('auth-session','user','landing on auth-token in /Users/tester/code',100,'2026-01-01T10:00:00Z','u1'),
 		   ('auth-session','assistant','verified auth-token-v2 implementation',200,'2026-01-02T10:00:00Z','u2');`); err != nil {
 		t.Fatal(err)
 	}
