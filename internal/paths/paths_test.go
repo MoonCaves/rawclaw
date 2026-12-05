@@ -846,6 +846,34 @@ func initGitRepo(t *testing.T, dir string) {
 	}
 }
 
+func addGitWorktree(t *testing.T, repo, worktree string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "fixture"},
+		{"worktree", "add", "--detach", worktree},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+}
+
+func TestGitCommonRootRejectsMalformedGitfile(t *testing.T) {
+	repo := t.TempDir()
+	initGitRepo(t, repo)
+	worktree := filepath.Join(repo, "nested")
+	if err := os.Mkdir(worktree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"not a gitfile", "gitdir: \n", "gitdir:missing-space", "gitdir: missing-directory"} {
+		if err := os.WriteFile(filepath.Join(worktree, ".git"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := GitCommonRoot(worktree); got != "" {
+			t.Fatalf("gitfile %q returned %q", content, got)
+		}
+	}
+}
 func TestGitCommonRootIgnoresEmptyMarker(t *testing.T) {
 	root := t.TempDir()
 	child := filepath.Join(root, "sub")
@@ -862,11 +890,26 @@ func TestGitCommonRootIgnoresEmptyMarker(t *testing.T) {
 	}
 }
 
+func TestGitCommonRootSeparateGitDir(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "checkout")
+	admin := filepath.Join(tmp, "metadata with space")
+	if out, err := exec.Command("git", "init", "-q", "--separate-git-dir", admin, work).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	// A relative gitfile is resolved from the checkout, including its spaces.
+	if err := os.WriteFile(filepath.Join(work, ".git"), []byte("gitdir: ../metadata with space\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := GitCommonRoot(work); got != Realpath(work) {
+		t.Fatalf("separate git dir rooted at %q, want %q", got, Realpath(work))
+	}
+}
+
 func TestGitCommonRoot(t *testing.T) {
 	tmp := t.TempDir()
 	mainRepo := filepath.Join(tmp, "main-repo")
 	initGitRepo(t, mainRepo)
-	_ = os.MkdirAll(filepath.Join(mainRepo, ".git", "worktrees", "wt-1"), 0o755)
 
 	// Standard git repository
 	if got := GitCommonRoot(mainRepo); got != Realpath(mainRepo) {
@@ -875,10 +918,7 @@ func TestGitCommonRoot(t *testing.T) {
 
 	// Worktree directory with .git file pointer
 	wtDir := filepath.Join(tmp, "worktree-1")
-	_ = os.MkdirAll(wtDir, 0o755)
-	gitdirPointer := filepath.Join(mainRepo, ".git", "worktrees", "wt-1")
-	_ = os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+gitdirPointer+"\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(gitdirPointer, "commondir"), []byte("../..\n"), 0o644)
+	addGitWorktree(t, mainRepo, wtDir)
 
 	if got := GitCommonRoot(wtDir); got != Realpath(mainRepo) {
 		t.Errorf("GitCommonRoot(wtDir) = %q, want %q", got, Realpath(mainRepo))
@@ -906,7 +946,7 @@ func TestFindTranscriptDir_WorktreeFallback(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", tmp)
 
 	mainRepo := filepath.Join(tmp, "my-repo")
-	_ = os.MkdirAll(filepath.Join(mainRepo, ".git", "worktrees", "feature-a"), 0o755)
+	initGitRepo(t, mainRepo)
 
 	// Create main repo transcript
 	mainTDir := filepath.Join(claudeProjects, "-my-repo")
@@ -917,10 +957,7 @@ func TestFindTranscriptDir_WorktreeFallback(t *testing.T) {
 
 	// Create worktree
 	wtDir := filepath.Join(tmp, "my-repo-feature-a")
-	_ = os.MkdirAll(wtDir, 0o755)
-	gitdirPointer := filepath.Join(mainRepo, ".git", "worktrees", "feature-a")
-	_ = os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+gitdirPointer+"\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(gitdirPointer, "commondir"), []byte("../..\n"), 0o644)
+	addGitWorktree(t, mainRepo, wtDir)
 
 	// Calling FindTranscriptDir on wtDir should find mainTDir!
 	got := FindTranscriptDir(wtDir)
@@ -947,22 +984,9 @@ func TestGitRoot(t *testing.T) {
 	t.Run("git worktree with commondir", func(t *testing.T) {
 		tmp := t.TempDir()
 		mainRepo := filepath.Join(tmp, "repo")
-		gitDir := filepath.Join(mainRepo, ".git")
-		wtMeta := filepath.Join(gitDir, "worktrees", "wt1")
-		if err := os.MkdirAll(wtMeta, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(wtMeta, "commondir"), []byte("../..\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
+		initGitRepo(t, mainRepo)
 		wtDir := filepath.Join(tmp, "repo-wt1")
-		if err := os.MkdirAll(wtDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+wtMeta+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		addGitWorktree(t, mainRepo, wtDir)
 
 		got := GitRoot(wtDir)
 		if Realpath(got) != Realpath(mainRepo) {
