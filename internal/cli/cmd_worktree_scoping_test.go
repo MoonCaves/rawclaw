@@ -2,10 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MoonCaves/rawclaw/internal/agentproto"
+	"github.com/MoonCaves/rawclaw/internal/store"
 )
 
 // TestThisProject_GitWorktreeScoping verifies that when rawclaw is executed with
@@ -86,5 +90,48 @@ func TestThisProject_GitWorktreeScoping(t *testing.T) {
 	}
 	if !strings.Contains(outWT1, "sess-wt1") {
 		t.Fatalf("search from wt2 did not find sibling worktree 1 session:\n%s", outWT1)
+	}
+}
+
+// Adapted from RawClaw internal/scopes/scopes_test.go L63-L76 and
+// internal/cli/cmd_root_ux_test.go L398-L416 at 293bdeeb (MIT).
+func TestThisProjectNonGitReindex(t *testing.T) {
+	root := newCfgRoot(t)
+	// Recorded directories may be on another machine. Keep these paths outside
+	// the temporary Go build tree, which can itself be inside a Git worktree.
+	cwd := "/work/project.v1"
+	// A co-located Claude transcript tree may be present even when searching Codex.
+	writeIndexedSession(t, root, "-work-project-v1", "claude-session", "2026-09-04T10:00:00Z", "Claude control")
+	codexHome := t.TempDir()
+	t.Setenv("CODEX_HOME", codexHome)
+	day := filepath.Join(codexHome, "sessions", "2026", "09", "04")
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(filepath.Dir(cwd), "projectXv1")
+	for id, dir := range map[string]string{"chosen-session": cwd, "unrelated-session": other} {
+		lines := fmt.Sprintf(`{"type":"session_meta","timestamp":"2026-09-04T10:00:00Z","payload":{"id":%q,"cwd":%q,"thread_source":"user"}}`, id, dir) + "\n" +
+			`{"type":"response_item","timestamp":"2026-09-04T10:00:01Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"beacon token"}]}}` + "\n"
+		if err := os.WriteFile(filepath.Join(day, "rollout-"+id+".jsonl"), []byte(lines), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "beacon", "--source", "codex", "--this-project", "--reindex", "--json", "--dir", cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("invalid search JSON: %v: %s", err, out)
+	}
+	if len(env.Results) != 1 || env.Results[0].SessionID != "chosen-session" {
+		t.Errorf("selected directory: wrong hits: %+v", env.Results)
+	}
+	dbs, err := filepath.Glob(filepath.Join(store.CacheDir(), "codex-*.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dbs) != 1 {
+		t.Errorf("selected directory created %d Codex databases, want 1: %v", len(dbs), dbs)
 	}
 }

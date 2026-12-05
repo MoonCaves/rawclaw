@@ -340,25 +340,16 @@ func FilterByPath(scope []view.Scope, include, exclude string) []view.Scope {
 	return out
 }
 
-// FilterByProjectDir narrows scopes to those belonging to the project at dir.
-// If dir is inside a Git repository (worktree or primary), it matches any scope
-// whose working directory shares the same Git root repository.
-// If not a git repository, it matches by exact normalized working directory.
-func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
-	if dir == "" {
-		return scopes
-	}
+// ProjectDirPredicate selects recorded directories in the same project.
+func ProjectDirPredicate(dir string) func(string) bool {
 	targetDir := paths.Realpath(paths.ExpandHome(dir))
 	gitRoot := paths.GitRoot(targetDir)
 
-	var out []view.Scope
-	seen := make(map[string]struct{})
-	for _, sc := range scopes {
+	return func(cwd string) bool {
 		// AgentsView internal/db/worktree_candidates.go L430-L441
 		// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
-		cwd := CWD(sc)
 		if cwd == "" {
-			continue
+			return false
 		}
 		scCWD := paths.Realpath(cwd)
 		matched := false
@@ -370,7 +361,24 @@ func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
 		if !matched && scCWD != "" && scCWD == targetDir {
 			matched = true
 		}
-		if matched {
+		return matched
+	}
+}
+
+// FilterByProjectDir narrows scopes to those belonging to the project at dir.
+// If dir is inside a Git repository (worktree or primary), it matches any scope
+// whose working directory shares the same Git root repository.
+// If not a git repository, it matches by exact normalized working directory.
+func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
+	if dir == "" {
+		return scopes
+	}
+	match := ProjectDirPredicate(dir)
+
+	var out []view.Scope
+	seen := make(map[string]struct{})
+	for _, sc := range scopes {
+		if match(CWD(sc)) {
 			key := sc.Project + "|" + sc.TDir + "|" + sc.DBP
 			if _, ok := seen[key]; !ok {
 				seen[key] = struct{}{}
