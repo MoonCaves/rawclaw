@@ -550,18 +550,21 @@ func firstCWD(jsonlPath string) string {
 	}
 	defer f.Close()
 
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024) // transcript lines can be large
-	for sc.Scan() {
+	// ReadBytes also delivers the final unterminated record and is not
+	// limited by Scanner's maximum token size.
+	reader := bufio.NewReader(f)
+	for {
+		line, readErr := reader.ReadBytes('\n')
 		var o map[string]any
-		if err := json.Unmarshal(sc.Bytes(), &o); err != nil {
-			continue
+		if len(line) > 0 && json.Unmarshal(line, &o) == nil {
+			if cwd := LineCWD(o); cwd != "" {
+				return cwd
+			}
 		}
-		if cwd := LineCWD(o); cwd != "" {
-			return cwd
+		if readErr != nil {
+			return ""
 		}
 	}
-	return ""
 }
 
 // firstTopLevelJSONL returns the first (sorted) top-level *.jsonl in tdir, or

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -134,6 +135,27 @@ func TestFirstCWD(t *testing.T) {
 			t.Fatalf("firstCWD(missing) = %q, want empty", got)
 		}
 	})
+}
+
+// A Claude attachment can exceed the old 16 MiB Scanner token limit. Both
+// that record and a valid final record without a newline can carry cwd.
+func TestFirstCWDLongRecord(t *testing.T) {
+	padding := strings.Repeat("x", 17<<20)
+	for _, tc := range []struct{ name, data, want string }{
+		{"later", `{"attachment":"` + padding + `"}` + "\n" + `{"cwd":"/later"}`, "/later"},
+		{"within", `{"attachment":"` + padding + `","cwd":"/within"}`, "/within"},
+		{"truncated", `{"cwd":"/partial`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "session.jsonl")
+			if err := os.WriteFile(file, []byte(tc.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := FileCWD(file); got != tc.want {
+				t.Fatalf("FileCWD = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestFindTranscriptDir(t *testing.T) {
