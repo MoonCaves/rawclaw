@@ -499,7 +499,7 @@ func collectCandidates(
 		switch {
 		case status == index.IndexStale:
 			rep.Status = ScopeStaleFallback
-			rep.Detail = "index busy, used cached"
+			rep.Detail = "searched a possibly-stale cached index"
 		case len(rows) == 0:
 			rep.Status = ScopeEmpty
 		default:

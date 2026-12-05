@@ -916,6 +916,36 @@ func TestScopeReportAllSearched(t *testing.T) {
 	}
 }
 
+func TestScopeReportStaleWithoutLock(t *testing.T) {
+	proj := t.TempDir()
+	writeSession(t, proj, "a1b2c3d4eeee", "f0000000aaaa", "searchable deploy content")
+	scope := scopeFor(t, proj)
+	dbp, _, _, err := index.EnsureIndexed(proj, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope[0].DBP = dbp
+	scope[0].Stale = true
+
+	env := Search("deploy", scope, SearchOpts{}, nil)
+	if env.Complete {
+		t.Error("stale scope reported complete coverage")
+	}
+	if len(env.Results) != 1 {
+		t.Errorf("got %d cached hits, want 1", len(env.Results))
+	}
+	if len(env.Scopes) != 1 {
+		t.Fatalf("got %d scope reports, want 1", len(env.Scopes))
+	}
+	rep := env.Scopes[0]
+	if rep.Status != ScopeStaleFallback {
+		t.Errorf("scope status = %q, want %q", rep.Status, ScopeStaleFallback)
+	}
+	if rep.Detail != "searched a possibly-stale cached index" {
+		t.Errorf("unexpected stale scope detail: %q", rep.Detail)
+	}
+}
+
 // TestScopeReportSkipsLocked: when a project's index db is busy/locked (here
 // simulated by a pre-existing corrupt db file at the cache path that openRW
 // can't use), EnsureIndexed falls back to the stale cached index, and Search
