@@ -117,6 +117,7 @@ type SearchParams struct {
 	// whole corpus. Projects is an exact-match list the caller has already
 	// resolved (a path pattern is matched in Go, never pushed into SQL).
 	Projects   []string
+	CWDs       []string
 	SourceTool string
 
 	// Exact forces queries directly against the exact tokenchars table
@@ -138,6 +139,7 @@ func storeFilterSort(p SearchParams) (store.Filter, store.Sort) {
 		BeforeDate:       p.Before,
 		Offset:           p.Offset,
 		Projects:         p.Projects,
+		CWDs:             p.CWDs,
 		SourceTool:       p.SourceTool,
 	}
 	switch p.Sort {
