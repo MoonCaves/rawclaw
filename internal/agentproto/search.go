@@ -80,7 +80,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 	)
 
 	if scope == nil {
-		cands, reports, hitCeiling, vecCov, storeNote, answered = searchOneStore(rawQuery, fetch, limit, p, qvecFn, opts)
+		cands, reports, hitCeiling, vecCov, storeNote, answered, pathNoMatch = searchOneStore(rawQuery, fetch, limit, p, qvecFn, opts)
 	}
 
 	if !answered {
@@ -341,22 +341,29 @@ func searchOneStore(
 	p retrieve.SearchParams,
 	qvecFn func() []float64,
 	opts SearchOpts,
-) (cands []retrieve.Anchor, reports []ScopeReport, hitCeiling bool, vecCov VectorCoverage, note string, ok bool) {
+) (cands []retrieve.Anchor, reports []ScopeReport, hitCeiling bool, vecCov VectorCoverage, note string, ok, pathNoMatch bool) {
 	con, sessions, err := index.OpenConsolidated()
 	if err != nil {
-		return nil, nil, false, VectorCoverage{}, "one store unavailable (" + err.Error() + ") — searched per project instead", false
+		return nil, nil, false, VectorCoverage{}, "one store unavailable (" + err.Error() + ") — searched per project instead", false, false
 	}
 	defer con.Close()
 
-	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
+	projects, directories, narrowed, knownProject, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
 	if err != nil {
-		return nil, nil, false, VectorCoverage{}, "one store scope lookup failed (" + err.Error() + ") — searched per project instead", false
+		return nil, nil, false, VectorCoverage{}, "one store scope lookup failed (" + err.Error() + ") — searched per project instead", false, false
 	}
 	if narrowed && len(projects) == 0 {
-		return nil, nil, false, VectorCoverage{}, "one store knows no project matching this scope — searched per project instead", false
+		if !knownProject {
+			return nil, nil, false, VectorCoverage{}, "one store knows no project matching this scope — searched per project instead", false, false
+		}
+		// The catalog knows this working project. Its filtered result is empty.
+		directories = []string{}
 	}
 	p.Projects = projects
 	p.CWDs = directories
+	if len(p.CWDs) == 0 {
+		pathNoMatch = opts.IncludePath != ""
+	}
 	p.SourceTool = opts.Source
 
 	dbp := index.ConsolidatedPath()
@@ -381,7 +388,7 @@ func searchOneStore(
 			})
 		}
 	}
-	return rows, reports, hitCeiling, vecCov, "", true
+	return rows, reports, hitCeiling, vecCov, "", true, pathNoMatch
 }
 
 func searchFolder(tdir, rawQuery string, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64, opts SearchOpts) ([]retrieve.Anchor, []ScopeReport, bool, bool) {

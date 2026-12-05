@@ -13,6 +13,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- A keyword search of a known working project keeps an empty result when the requested path excludes its recorded directories.
+
 - An explicit vector rebuild embeds in the foreground without starting a second worker for the same store.
 
 - Browsing with a source and `--this-project` checks each recorded working directory before applying the limit, including when unrelated projects share a name.

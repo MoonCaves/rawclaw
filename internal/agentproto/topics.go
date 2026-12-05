@@ -103,7 +103,7 @@ func topicsFromStore(con *sql.DB, query string, limit int, opts TopicsOpts) (Top
 	if !store.TopicRowsExist(con) {
 		return TopicsResult{}, false
 	}
-	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, "")
+	projects, directories, narrowed, _, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, "")
 	if err != nil || (narrowed && len(projects) == 0) {
 		return TopicsResult{}, false
 	}
@@ -216,13 +216,13 @@ func topicsByFanOut(query string, scope []view.Scope, limit int, opts TopicsOpts
 	return res, nil
 }
 
-func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, projectDir, includePath, excludePath string) (projects, directories []string, narrowed bool, err error) {
+func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, projectDir, includePath, excludePath string) (projects, directories []string, narrowed, knownProject bool, err error) {
 	if project == "" && len(projectsFilter) == 0 && projectDir == "" && includePath == "" && excludePath == "" {
-		return nil, nil, false, nil
+		return nil, nil, false, false, nil
 	}
 	scopeRows, err := store.DistinctScopes(con)
 	if err != nil {
-		return nil, nil, true, err
+		return nil, nil, true, false, err
 	}
 
 	keep := map[string]bool{}
@@ -258,7 +258,8 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 				allowedDirectories = append(allowedDirectories, sr.CWD)
 			}
 		}
-		if len(dirMatching) == 0 {
+		knownProject = len(dirMatching) > 0
+		if !knownProject {
 			lbl := paths.ProjectLabel(targetDir)
 			dirMatching[lbl] = true
 			if project != "" {
@@ -301,7 +302,7 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 		}
 	}
 	sort.Strings(projects)
-	return projects, directories, true, nil
+	return projects, directories, true, knownProject, nil
 }
 
 func TopicsAndRender(w io.Writer, query string, scope []view.Scope, opts TopicsOpts, wantJSON bool) error {
