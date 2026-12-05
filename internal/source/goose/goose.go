@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -216,11 +217,14 @@ func SessionsRoots() []string {
 
 // Discover enumerates every Goose session across configured session roots.
 func (a *Adapter) Discover() ([]source.Container, error) {
-	roots := a.roots
-	if len(roots) == 0 {
-		roots = SessionsRoots()
+	return a.DiscoverRoots(a.sessionRoots())
+}
+
+func (a *Adapter) sessionRoots() []string {
+	if len(a.roots) == 0 {
+		return SessionsRoots()
 	}
-	return a.DiscoverRoots(roots)
+	return a.roots
 }
 
 // DiscoverRoots enumerates Goose sessions under the given directory roots.
@@ -228,7 +232,19 @@ func (a *Adapter) DiscoverRoots(roots []string) ([]source.Container, error) {
 	if len(roots) == 0 {
 		return nil, nil
 	}
+	var failures []*fs.PathError
+	return discoverRoots(roots, &failures, false)
+}
 
+// DiscoverCatalog implements source.CatalogDiscoverer for live searches.
+// It uses the same optional roots and database selection as Discover.
+func (a *Adapter) DiscoverCatalog() ([]source.Container, []*fs.PathError) {
+	var failures []*fs.PathError
+	containers, _ := discoverRoots(a.sessionRoots(), &failures, true)
+	return containers, failures
+}
+
+func discoverRoots(roots []string, failures *[]*fs.PathError, collect bool) ([]source.Container, error) {
 	var out []source.Container
 	seenPaths := make(map[string]bool)
 
@@ -242,6 +258,10 @@ func (a *Adapter) DiscoverRoots(roots []string) ([]source.Container, error) {
 
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 			if walkErr != nil {
+				*failures = append(*failures, &fs.PathError{Op: "walk", Path: path, Err: walkErr})
+				if collect {
+					return nil
+				}
 				return walkErr
 			}
 			if d.IsDir() {
@@ -264,6 +284,10 @@ func (a *Adapter) DiscoverRoots(roots []string) ([]source.Container, error) {
 
 			containers, err := discoverDatabaseContainers(cleanPath)
 			if err != nil {
+				*failures = append(*failures, &fs.PathError{Op: "discover", Path: cleanPath, Err: err})
+				if collect {
+					return nil
+				}
 				return fmt.Errorf("read database %s: %w", cleanPath, err)
 			}
 			out = append(out, containers...)
