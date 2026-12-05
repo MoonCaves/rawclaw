@@ -7,6 +7,7 @@ package paths
 import (
 	"bufio"
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -247,7 +248,7 @@ func GitCommonRoot(dir string) string {
 		gitPath := filepath.Join(curr, ".git")
 		fi, err := os.Stat(gitPath)
 		if err == nil && fi.IsDir() {
-			if hasGitHEAD(gitPath) {
+			if hasGitHEAD(gitPath) && hasGitObjectStore(gitPath) {
 				return curr
 			}
 		} else if err == nil {
@@ -274,7 +275,30 @@ func hasGitHEAD(gitDir string) bool {
 		target, _ := os.Readlink(path)
 		return strings.HasPrefix(target, "refs/")
 	}
-	return head.Mode().IsRegular()
+	if !head.Mode().IsRegular() {
+		return false
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	// Git examines at most 255 bytes when recognizing a HEAD reference.
+	data, err := io.ReadAll(io.LimitReader(file, 255))
+	if err != nil {
+		return false
+	}
+	text := strings.TrimRight(string(data), "\r\n")
+	if ref, ok := strings.CutPrefix(text, "ref:"); ok {
+		return strings.HasPrefix(strings.TrimLeft(ref, " \t\n\v\f\r"), "refs/")
+	}
+	// go-git accepts both SHA-1 and SHA-256 detached HEADs.
+	switch len(text) {
+	case 40, 64:
+		_, err := hex.DecodeString(text)
+		return err == nil
+	}
+	return false
 }
 
 // Gitoxide distinguishes a linked worktree's private HEAD from the shared
@@ -296,10 +320,15 @@ func gitFileRoot(worktree, file string) string {
 			worktree = filepath.Dir(common)
 		}
 	}
-	if !isDir(filepath.Join(common, "objects")) || !isDir(filepath.Join(common, "refs")) {
+	if !hasGitObjectStore(common) {
 		return ""
 	}
 	return worktree
+}
+
+// Gitoxide requires both shared directories, even in a newly initialized repository.
+func hasGitObjectStore(common string) bool {
+	return isDir(filepath.Join(common, "objects")) && isDir(filepath.Join(common, "refs"))
 }
 
 // Gitoxide's path files preserve spaces and strip only the terminating CR/LF.
