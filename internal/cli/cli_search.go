@@ -542,11 +542,9 @@ func refreshThisProject(o *Options, projectDir, td string, failed scopes.Catalog
 						slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
 					}
 				}
-			} else {
-				if td != "" && isDir(td) {
-					if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
-						slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
-					}
+			} else if td != "" && isDir(td) {
+				if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
+					slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
 				}
 			}
 			continue
