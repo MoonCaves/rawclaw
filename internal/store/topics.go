@@ -253,8 +253,9 @@ ORDER BY session_id`, "scan tagged session id", "iterate tagged session ids")
 // exact-match contract Filter.Projects has: a caller holding a path pattern
 // resolves it in Go first. The sessions join is a LEFT join so a segment whose
 // session row is missing still surfaces in an unnarrowed search — the project
-// label is metadata for the caller, not a precondition for the hit.
-func MatchTopics(con *sql.DB, query string, limit int, projects []string) ([]TopicHit, error) {
+// label is metadata for the caller, not a precondition for the hit. When supplied,
+// directories are matched against the working directories recorded on those sessions.
+func MatchTopics(con *sql.DB, query string, limit int, projects []string, directories ...string) ([]TopicHit, error) {
 	if strings.TrimSpace(query) == "" || limit <= 0 {
 		return nil, nil
 	}
@@ -273,14 +274,11 @@ func MatchTopics(con *sql.DB, query string, limit int, projects []string) ([]Top
 		return nil, nil
 	}
 	match := strings.Join(terms, " OR ")
-	where := "topic_fts MATCH ?"
-	args := []any{match}
-	if len(projects) > 0 {
-		where += " AND s.project IN (" + placeholders(len(projects)) + ")"
-		for _, pr := range projects {
-			args = append(args, pr)
-		}
-	}
+	where, args := ftsWhere("topic_fts", match, Filter{
+		IncludeSubagents: true,
+		Projects:         projects,
+		CWDs:             directories,
+	})
 	args = append(args, limit)
 	rows, err := con.Query(`
 SELECT m.id, ts.session_id, ts.topic, COALESCE(s.project,'')
@@ -288,7 +286,7 @@ FROM topic_fts
 JOIN topic_segment ts ON ts.id = topic_fts.rowid
 JOIN messages m ON m.session_id = ts.session_id AND m.uuid = ts.start_uuid
 LEFT JOIN sessions s ON s.id = ts.session_id
-WHERE `+where+`
+WHERE `+strings.Join(where, " AND ")+`
 ORDER BY rank
 LIMIT ?`, args...)
 	if err != nil {

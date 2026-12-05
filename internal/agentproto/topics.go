@@ -102,12 +102,12 @@ func topicsFromStore(con *sql.DB, query string, limit int, opts TopicsOpts) (Top
 	if !store.TopicRowsExist(con) {
 		return TopicsResult{}, false
 	}
-	projects, _, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, "")
+	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, "")
 	if err != nil || (narrowed && len(projects) == 0) {
 		return TopicsResult{}, false
 	}
 
-	thits, err := store.MatchTopics(con, query, limit, projects)
+	thits, err := store.MatchTopics(con, query, limit, projects, directories...)
 	if err != nil {
 		return TopicsResult{}, false
 	}
