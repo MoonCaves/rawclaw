@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoonCaves/rawclaw/internal/embed"
 	"github.com/MoonCaves/rawclaw/internal/index"
+	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/query"
 	"github.com/MoonCaves/rawclaw/internal/retrieve"
 	"github.com/MoonCaves/rawclaw/internal/scopes"
@@ -88,15 +89,20 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		if scope == nil {
 			scope = fallbackScope(opts)
 		}
-		if len(scope) == 0 {
+		switch {
+		case len(scope) == 0:
 			pathNoMatch = opts.IncludePath != ""
-		} else if opts.IncludePath != "" || opts.ExcludePath != "" {
-			scope = scopes.FilterByPath(scope, opts.IncludePath, opts.ExcludePath)
-			if len(scope) == 0 {
-				pathNoMatch = opts.IncludePath != ""
+		case opts.TranscriptDir != "":
+			cands, reports, hitCeiling, pathNoMatch = searchFolder(opts.TranscriptDir, rawQuery, fetch, limit, p, qvecFn, opts)
+		default:
+			if opts.IncludePath != "" || opts.ExcludePath != "" {
+				scope = scopes.FilterByPath(scope, opts.IncludePath, opts.ExcludePath)
+				if len(scope) == 0 {
+					pathNoMatch = opts.IncludePath != ""
+				}
 			}
+			cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, limit, p, qvecFn)
 		}
-		cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, limit, p, qvecFn)
 	}
 
 	// Lifted from FerretDB/FerretDB internal/util/debug/archive.go L93-L105.
@@ -346,29 +352,10 @@ func searchOneStore(
 	p.CWDs = directories
 	p.SourceTool = opts.Source
 
+	dbp := index.ConsolidatedPath()
 	rows, exhausted := storeAnchors(con, rawQuery, fetch, limit, p)
 	hitCeiling = !exhausted
-
-	if qvecFn != nil {
-		if len(rows) >= limit {
-			qvecFn = nil
-		}
-	}
-
-	if qvecFn != nil && store.HasVectors(con) {
-		rows = semantic.Fuse(con, rows, qvecFn(), fetch, p.StoreFilter())
-	}
-
-	dbp := index.ConsolidatedPath()
-	routines, _ := store.RoutineSet(con)
-	for i := range rows {
-		rows[i].Root = retrieve.LineageRoot(con, rows[i].SessionID)
-		rows[i].DBP = dbp
-		rows[i].Rank = i
-		rows[i].Routine = routines[rows[i].SessionID]
-		cands = append(cands, rows[i])
-	}
-
+	rows = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
 	detail := fmt.Sprintf("%d sessions", sessions)
 	if narrowed {
 		detail += fmt.Sprintf(" · narrowed to %d project(s)", len(projects))
@@ -387,7 +374,76 @@ func searchOneStore(
 			})
 		}
 	}
-	return cands, reports, hitCeiling, vecCov, "", true
+	return rows, reports, hitCeiling, vecCov, "", true
+}
+
+func searchFolder(tdir, rawQuery string, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64, opts SearchOpts) ([]retrieve.Anchor, []ScopeReport, bool, bool) {
+	report := ScopeReport{Dir: tdir, Project: paths.ProjectLabel(tdir)}
+	dbp, status, err := scopes.Resolve(view.Scope{TDir: tdir}, false)
+	if err != nil {
+		report.Status, report.Detail = ScopeSkippedError, err.Error()
+		return nil, []ScopeReport{report}, false, false
+	}
+	con, err := store.ConnectRO(dbp)
+	if err != nil {
+		report.Status, report.Detail = ScopeSkippedError, err.Error()
+		return nil, []ScopeReport{report}, false, false
+	}
+	defer con.Close()
+	pathNoMatch := false
+	if opts.IncludePath != "" || opts.ExcludePath != "" {
+		workspaces, err := store.DistinctScopes(con)
+		if err != nil {
+			report.Status, report.Detail = ScopeSkippedError, err.Error()
+			return nil, []ScopeReport{report}, false, false
+		}
+		pred := query.PathPredicate(opts.IncludePath, opts.ExcludePath)
+		p.CWDs = make([]string, 0, len(workspaces))
+		for _, ws := range workspaces {
+			if pred(ws.CWD) {
+				p.CWDs = append(p.CWDs, ws.CWD)
+			}
+		}
+		if len(p.CWDs) == 0 {
+			pathNoMatch = opts.IncludePath != ""
+		}
+	}
+	p.SourceTool = opts.Source
+	rows := retrieve.MatchAnchors(con, rawQuery, fetch, p)
+	ceiling := len(rows) >= fetch
+	rows = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
+	switch {
+	case status == index.IndexStale:
+		report.Status = ScopeStaleFallback
+		report.Detail = "searched a possibly-stale cached index"
+	case len(rows) == 0:
+		report.Status = ScopeEmpty
+	default:
+		report.Status = ScopeSearched
+	}
+	return rows, []ScopeReport{report}, ceiling, pathNoMatch
+}
+
+func rankStore(con *sql.DB, dbp string, rows []retrieve.Anchor, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64) []retrieve.Anchor {
+	if qvecFn != nil {
+		if len(rows) >= limit {
+			qvecFn = nil
+		}
+	}
+
+	if qvecFn != nil && store.HasVectors(con) {
+		rows = semantic.Fuse(con, rows, qvecFn(), fetch, p.StoreFilter())
+	}
+
+	routines, _ := store.RoutineSet(con)
+	for i := range rows {
+		rows[i].Root = retrieve.LineageRoot(con, rows[i].SessionID)
+		rows[i].DBP = dbp
+		rows[i].Rank = i
+		rows[i].Routine = routines[rows[i].SessionID]
+	}
+
+	return rows
 }
 
 const maxStoreWindow = 20000
