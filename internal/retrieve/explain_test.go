@@ -136,7 +136,7 @@ func TestSearchExplained(t *testing.T) {
 			wantSIDs:   []string{"beta", "alpha"}, // beta covers 2 terms, alpha covers 1
 			wantMethod: MethodRRF,
 			wantCov:    []int{2, 1},
-			wantBM25:   []int{-1, -1}, // not recoverable after coverage re-sort
+			wantBM25:   []int{-1, -1}, // the two input lists have independent ranks
 			wantRec:    []float64{0, 0},
 		},
 		{
