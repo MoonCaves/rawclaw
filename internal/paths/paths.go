@@ -245,10 +245,21 @@ func GitCommonRoot(dir string) string {
 	curr := dir
 	for {
 		gitPath := filepath.Join(curr, ".git")
-		if fi, err := os.Stat(gitPath); err == nil {
-			if fi.IsDir() {
+		fi, err := os.Stat(gitPath)
+		if err == nil && fi.IsDir() {
+			// Mistral Vibe checks .git/HEAD before grouping an ancestor. Git
+			// also recognizes a HEAD symlink to an unborn refs/ branch.
+			headPath := filepath.Join(gitPath, "HEAD")
+			head, err := os.Lstat(headPath)
+			if err == nil && head.Mode().IsRegular() {
 				return curr
 			}
+			if err == nil && head.Mode()&os.ModeSymlink != 0 {
+				if target, _ := os.Readlink(headPath); strings.HasPrefix(target, "refs/") {
+					return curr
+				}
+			}
+		} else if err == nil {
 			// Worktree: .git is a file
 			data, err := os.ReadFile(gitPath)
 			if err == nil {

@@ -13,6 +13,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- An empty ancestor `.git/` directory no longer combines unrelated workspaces in project-scoped search and browse.
+
 - Repeated searches reuse a Claude child transcript’s recorded working directory when the file is unchanged.
 
 - A cached Claude child refreshes its workspace after the parent transcript moves projects.
