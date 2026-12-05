@@ -678,6 +678,10 @@ func reindexFileWithOrigin(con *sql.DB, path, transcriptDir, origin string, scop
 	if parent != "" {
 		parentArg = parent
 	} // else nil -> SQL NULL for a missing parent
+	if dir := filepath.Dir(path); cwd == "" && filepath.Base(dir) == "subagents" {
+		parentPath := filepath.Dir(dir) + ".jsonl"
+		cwd = paths.FileCWD(paths.ContainedRealpath(realpath(transcriptDir), parentPath))
+	}
 	projectArg, cwdArg := scopeOf(cwd, scope)
 	if _, err := tx.Exec(
 		"INSERT OR REPLACE INTO sessions(id,started_at,last_ts,message_count,is_subagent,parent_id,origin_machine,source_tool,source_path,only_copy_since,project,cwd) VALUES(?,?,?,?,?,?,?,?,?,NULL,?,?)",

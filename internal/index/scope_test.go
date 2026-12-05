@@ -167,6 +167,25 @@ func TestBackfillScope_UsesEachLiveTranscript(t *testing.T) {
 	}
 }
 
+func TestIndex_NamedChildUsesItsParentsWorkspace(t *testing.T) {
+	proj := t.TempDir()
+	bucket := filepath.Join(proj, "project")
+	threadDir := filepath.Join(bucket, "later", "subagents")
+	if err := os.MkdirAll(threadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONL(t, filepath.Join(bucket, "later.jsonl"), `{"type":"user","cwd":"/w/later","message":{"content":"parent"}}`)
+	writeJSONL(t, filepath.Join(threadDir, "child.jsonl"), `{"type":"user","message":{"content":"nested"}}`)
+	con, _ := openTestDB(t)
+	if err := UpdateIndex(con, proj); err != nil {
+		t.Fatal(err)
+	}
+	project, cwd, _, _ := scopeOfSession(t, con, "later/child")
+	if project != "later" || cwd != "/w/later" {
+		t.Errorf("named child scope = (%q, %q), want its parent's project and cwd", project, cwd)
+	}
+}
+
 // TestBackfillScope_NestedThreadTakesProjectScope is the same guarantee on the
 // upgrade path, which cannot see a project dir handed to it and has to walk up
 // to one from each row's stored source_path.
