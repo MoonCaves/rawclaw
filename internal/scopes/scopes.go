@@ -355,7 +355,12 @@ func projectRootOrCWD(cwd string) string {
 func ProjectDirPredicate(dir string) func(string) bool {
 	target := projectRootOrCWD(paths.ExpandHome(dir))
 	return func(cwd string) bool {
-		return cwd != "" && projectRootOrCWD(cwd) == target
+		// Codex's row_matches_local_cwd rejects missing recorded directories
+		// before comparing their repository identities (resume_picker.rs L2217-L2233).
+		if cwd == "" {
+			return false
+		}
+		return projectRootOrCWD(cwd) == target
 	}
 }
 
