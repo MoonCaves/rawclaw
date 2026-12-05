@@ -133,7 +133,7 @@ func TestBrowseConsolidated_ByteIdenticalToFallback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// 1. Run against consolidated store
 			var storeOut bytes.Buffer
-			if err := runBrowseScoped(&storeOut, &tc.opts, scopeList); err != nil {
+			if err := runBrowseScoped(&storeOut, &tc.opts, scopeList, ""); err != nil {
 				t.Fatalf("runBrowseScoped (consolidated): %v", err)
 			}
 
@@ -150,7 +150,7 @@ func TestBrowseConsolidated_ByteIdenticalToFallback(t *testing.T) {
 			}()
 
 			var fallbackOut bytes.Buffer
-			if err := runBrowseScoped(&fallbackOut, &tc.opts, scopeList); err != nil {
+			if err := runBrowseScoped(&fallbackOut, &tc.opts, scopeList, ""); err != nil {
 				t.Fatalf("runBrowseScoped (fallback): %v", err)
 			}
 
@@ -233,7 +233,7 @@ func TestBrowseConsolidated_MissingColumnFallback(t *testing.T) {
 	// same rows as the fallback path rather than an empty list.
 	var buf bytes.Buffer
 	opts := Options{All: true, Limit: 10}
-	if err := runBrowseScoped(&buf, &opts, scopeList); err != nil {
+	if err := runBrowseScoped(&buf, &opts, scopeList, ""); err != nil {
 		t.Fatalf("runBrowseScoped: %v", err)
 	}
 
@@ -252,7 +252,7 @@ func TestBrowseConsolidated_JSONStructure(t *testing.T) {
 
 	var buf bytes.Buffer
 	opts := Options{All: true, IncludePath: "proj-a", JSON: true, Limit: 10}
-	if err := runBrowseScoped(&buf, &opts, scopeList); err != nil {
+	if err := runBrowseScoped(&buf, &opts, scopeList, ""); err != nil {
 		t.Fatalf("runBrowseScoped: %v", err)
 	}
 
@@ -322,7 +322,7 @@ func TestBrowseConsolidated_TiedTimestampsByteIdentical(t *testing.T) {
 	opts := Options{All: true, Limit: 10}
 
 	var storeOut bytes.Buffer
-	if err := runBrowseScoped(&storeOut, &opts, scopeList); err != nil {
+	if err := runBrowseScoped(&storeOut, &opts, scopeList, ""); err != nil {
 		t.Fatalf("runBrowseScoped (consolidated): %v", err)
 	}
 
@@ -338,7 +338,7 @@ func TestBrowseConsolidated_TiedTimestampsByteIdentical(t *testing.T) {
 	}()
 
 	var fallbackOut bytes.Buffer
-	if err := runBrowseScoped(&fallbackOut, &opts, scopeList); err != nil {
+	if err := runBrowseScoped(&fallbackOut, &opts, scopeList, ""); err != nil {
 		t.Fatalf("runBrowseScoped (fallback): %v", err)
 	}
 
@@ -360,7 +360,7 @@ func TestBrowseConsolidated_ReindexSkipsConsolidated(t *testing.T) {
 	// 1. Browse with Reindex=false answers from consolidated store (which doesn't have session 5 yet)
 	var storeOut bytes.Buffer
 	optsNormal := Options{All: true, Limit: 10, Reindex: false}
-	if err := runBrowseScoped(&storeOut, &optsNormal, scopeList); err != nil {
+	if err := runBrowseScoped(&storeOut, &optsNormal, scopeList, ""); err != nil {
 		t.Fatalf("runBrowseScoped (normal): %v", err)
 	}
 	if strings.Contains(storeOut.String(), "aaaa3333") {
@@ -370,7 +370,7 @@ func TestBrowseConsolidated_ReindexSkipsConsolidated(t *testing.T) {
 	// 2. Browse with Reindex=true must bypass consolidated store and reindex per-project
 	var reindexOut bytes.Buffer
 	optsReindex := Options{All: true, Limit: 10, Reindex: true}
-	if err := runBrowseScoped(&reindexOut, &optsReindex, scopeList); err != nil {
+	if err := runBrowseScoped(&reindexOut, &optsReindex, scopeList, ""); err != nil {
 		t.Fatalf("runBrowseScoped (reindex): %v", err)
 	}
 	if !strings.Contains(reindexOut.String(), "aaaa3333") {
@@ -410,5 +410,45 @@ func TestBrowse_FallbackWhenNoLocalHistory(t *testing.T) {
 	outDirStr := outDir.String()
 	if !strings.Contains(outDirStr, "No transcript history for --dir") {
 		t.Errorf("expected dead-end message for explicit --dir, got:\n%s", outDirStr)
+	}
+}
+
+func TestBrowseThisProjectFiltersRecordedDirectoryBeforeLimit(t *testing.T) {
+	newCfgRoot(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	first := filepath.Join(home, ".hermes")
+	t.Setenv("HERMES_HOME", first)
+	project := filepath.Join(home, "left", "shared")
+	for i, root := range []string{first, filepath.Join(home, "hermes")} {
+		dir, id := project, "aaaaaaaa-left"
+		if i == 1 {
+			dir, id = filepath.Join(home, "right", "shared"), "bbbbbbbb-right"
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		db := hermesCoverageDB(t, root)
+		_, err := db.Exec("INSERT INTO sessions VALUES (?, ?, NULL, ?)", id, dir, i+1)
+		if err == nil {
+			_, err = db.Exec("INSERT INTO messages VALUES (1, ?, 'user', 'orange meadow', NULL, NULL, ?)", id, i+1)
+		}
+		if closeErr := db.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "meadow", "--source", "hermes", "--reindex"); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range [][]string{nil, {"--include-path", "shared"}} {
+		args := append([]string{"--source", "hermes", "--this-project", "--dir", project, "--limit", "1", "--json"}, extra...)
+		out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", args...)
+		if err != nil || !strings.Contains(out, "aaaaaaaa-left") || strings.Contains(out, "bbbbbbbb-right") {
+			t.Fatalf("browse %v: %v\n%s", args, err, out)
+		}
 	}
 }

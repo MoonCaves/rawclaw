@@ -12,6 +12,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- Browsing with a source and `--this-project` checks each recorded working directory before applying the limit, including when unrelated projects share a name.
+
 - Keyword search of an explicit transcript folder filters each session by its recorded working directory, including during a forced refresh or when the shared index is unavailable.
 
 - Path-filtered browse from the consolidated store checks recorded working directories before filling the requested page. Matching retained sessions remain eligible when directories share a project name. Sessions missing their directory keep their existing project and source eligibility.
