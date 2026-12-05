@@ -65,14 +65,14 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
 // // FTSSQL is the unified FTS5 virtual table + sync triggers (porter + unicode61).
 const FTSSQL = `
-CREATE VIRTUAL TABLE messages_fts USING fts5(content, tokenize='porter unicode61');
-CREATE TRIGGER messages_ai AFTER INSERT ON messages BEGIN
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(content, tokenize='porter unicode61');
+CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
   INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
 END;
-CREATE TRIGGER messages_ad AFTER DELETE ON messages BEGIN
+CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
   DELETE FROM messages_fts WHERE rowid = old.id;
 END;
-CREATE TRIGGER messages_au AFTER UPDATE ON messages BEGIN
+CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
   DELETE FROM messages_fts WHERE rowid = old.id;
   INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
 END;

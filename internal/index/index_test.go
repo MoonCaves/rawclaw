@@ -1335,12 +1335,20 @@ func TestTrigramSurvivesRebuildByAnOlderBinary(t *testing.T) {
 	}
 }
 
-// An interrupted competing rebuild left these rows and both done markers
-// behind even though all current triggers were installed.
-func TestContainerUpdateRepairsOrphanedTrigramRowsWithTriggers(t *testing.T) {
+// These shapes occurred in caches left by competing rebuilds: missing word
+// triggers and postings, orphaned trigram rows, and exact terms out of sync.
+func TestContainerUpdateRepairsSearchIndexes(t *testing.T) {
 	isolateCache(t)
 	con, _ := openTestDB(t)
-	if _, err := con.Exec("INSERT INTO messages_fts_trigram(rowid,content) VALUES(1,'orphanword')"); err != nil {
+	if _, err := con.Exec(`
+		INSERT INTO messages(session_id,content) VALUES('s','retainedword');
+		DROP TRIGGER messages_ai;
+		DROP TRIGGER messages_ad;
+		DROP TRIGGER messages_au;
+		DELETE FROM messages_fts;
+		INSERT INTO messages_fts_trigram(rowid,content) VALUES(2,'orphanword');
+		INSERT INTO messages_fts_exact(messages_fts_exact,rowid,content)
+			VALUES('delete',1,'retainedword');`); err != nil {
 		t.Fatal(err)
 	}
 	if err := updateContainers(con, nil, nil, "claude", ""); err != nil {
@@ -1352,8 +1360,12 @@ func TestContainerUpdateRepairsOrphanedTrigramRowsWithTriggers(t *testing.T) {
 	if n := trigramProbeCount(t, con, "orphanword"); n != 0 {
 		t.Errorf("old search hits = %d, want 0", n)
 	}
-	if n := trigramProbeCount(t, con, "replacementword"); n != 1 {
-		t.Errorf("replacement search hits = %d, want 1", n)
+	for _, table := range []string{"messages_fts", "messages_fts_trigram", "messages_fts_exact"} {
+		for _, word := range []string{"retainedword", "replacementword"} {
+			if n := scalarInt(t, con, "SELECT count(*) FROM "+table+"(?)", word); n != 1 {
+				t.Errorf("%s search hits for %s = %d, want 1", table, word, n)
+			}
+		}
 	}
 }
 

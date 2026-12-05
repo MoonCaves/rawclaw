@@ -405,16 +405,15 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 	return nil
 }
 
-// repairContainerFTS repairs term and trigram rows left by older competing
-// schema rebuilds. The messages table and its durable retention data are
-// authoritative. The exact-token external-content index has its own migration.
+// repairContainerFTS restores search triggers and reconciles each full-text
+// index with the messages retained after older competing schema rebuilds.
 func repairContainerFTS(con *sql.DB) error {
 	tx, err := con.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`
+	if _, err := tx.Exec(store.FTSSQL + `
 		DELETE FROM messages_fts WHERE rowid NOT IN (SELECT id FROM messages);
 		DELETE FROM messages_fts_trigram WHERE rowid NOT IN (SELECT id FROM messages);
 		INSERT INTO messages_fts(rowid,content) SELECT id,content FROM messages
@@ -423,6 +422,13 @@ func repairContainerFTS(con *sql.DB) error {
 			WHERE NOT EXISTS (SELECT 1 FROM messages_fts_trigram WHERE messages_fts_trigram.rowid=messages.id);
 	`); err != nil {
 		return fmt.Errorf("repair container search indexes: %w", err)
+	}
+	// The external-content table reads its displayed rows from messages. Its
+	// rank=1 integrity check also compares the stored search terms.
+	if _, err := tx.Exec("INSERT INTO messages_fts_exact(messages_fts_exact,rank) VALUES('integrity-check',1)"); err != nil {
+		if _, err := tx.Exec("INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
+			return fmt.Errorf("repair exact-token index: %w", err)
+		}
 	}
 	return tx.Commit()
 }
