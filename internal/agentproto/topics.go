@@ -102,7 +102,7 @@ func topicsFromStore(con *sql.DB, query string, limit int, opts TopicsOpts) (Top
 	if !store.TopicRowsExist(con) {
 		return TopicsResult{}, false
 	}
-	projects, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, "")
+	projects, _, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, "")
 	if err != nil || (narrowed && len(projects) == 0) {
 		return TopicsResult{}, false
 	}
@@ -215,13 +215,13 @@ func topicsByFanOut(query string, scope []view.Scope, limit int, opts TopicsOpts
 	return res, nil
 }
 
-func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, projectDir, includePath, excludePath string) (projects []string, narrowed bool, err error) {
+func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, projectDir, includePath, excludePath string) (projects, directories []string, narrowed bool, err error) {
 	if project == "" && len(projectsFilter) == 0 && projectDir == "" && includePath == "" && excludePath == "" {
-		return nil, false, nil
+		return nil, nil, false, nil
 	}
 	scopeRows, err := store.DistinctScopes(con)
 	if err != nil {
-		return nil, true, err
+		return nil, nil, true, err
 	}
 
 	keep := map[string]bool{}
@@ -229,11 +229,13 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 		keep[sr.Project] = true
 	}
 	if includePath != "" || excludePath != "" {
+		directories = make([]string, 0, len(scopeRows))
 		pred := query.PathPredicate(includePath, excludePath)
 		matching := map[string]bool{}
 		for _, sr := range scopeRows {
 			if pred(sr.CWD) {
 				matching[sr.Project] = true
+				directories = append(directories, sr.CWD)
 			}
 		}
 		for k := range keep {
@@ -299,7 +301,7 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 		}
 	}
 	sort.Strings(projects)
-	return projects, true, nil
+	return projects, directories, true, nil
 }
 
 func TopicsAndRender(w io.Writer, query string, scope []view.Scope, opts TopicsOpts, wantJSON bool) error {
