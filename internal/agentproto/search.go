@@ -23,6 +23,8 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/view"
 )
 
+type vectorRanker func(*sql.DB, []retrieve.Anchor, int, retrieve.SearchParams) []retrieve.Anchor
+
 func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed.Embedder) SearchEnvelope {
 	env, _ := SearchSelected(rawQuery, scope, opts, embedder)
 	return env
@@ -67,6 +69,18 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		}
 	}
 
+	vectorUnavailable := false
+	rerank := func(con *sql.DB, rows []retrieve.Anchor, fetch int, params retrieve.SearchParams) []retrieve.Anchor {
+		if qvecFn == nil || len(rows) >= limit {
+			return rows
+		}
+		if !store.HasVectors(con) {
+			vectorUnavailable = true
+			return rows
+		}
+		return semantic.Fuse(con, rows, qvecFn(), fetch, params)
+	}
+
 	var (
 		cands       []retrieve.Anchor
 		reports     []ScopeReport
@@ -80,7 +94,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 	)
 
 	if scope == nil {
-		cands, reports, hitCeiling, vecCov, storeNote, answered, pathNoMatch = searchOneStore(rawQuery, fetch, limit, p, qvecFn, opts)
+		cands, reports, hitCeiling, vecCov, storeNote, answered, pathNoMatch = searchOneStore(rawQuery, fetch, limit, p, rerank, opts)
 	}
 
 	if !answered {
@@ -92,7 +106,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		case len(scope) == 0:
 			pathNoMatch = opts.IncludePath != ""
 		case opts.TranscriptDir != "":
-			cands, reports, hitCeiling, pathNoMatch = searchFolder(opts.TranscriptDir, rawQuery, fetch, limit, p, qvecFn, opts)
+			cands, reports, hitCeiling, pathNoMatch = searchFolder(opts.TranscriptDir, rawQuery, fetch, limit, p, rerank, opts)
 		default:
 			if opts.IncludePath != "" || opts.ExcludePath != "" {
 				scope = scopes.FilterByPath(scope, opts.IncludePath, opts.ExcludePath)
@@ -106,7 +120,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 			if fetch < 0 {
 				fetch = math.MaxInt
 			}
-			cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, limit, p, qvecFn)
+			cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, p, rerank)
 		}
 	}
 
@@ -174,7 +188,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		}
 	}
 
-	return SearchEnvelope{
+	env := SearchEnvelope{
 		Results:           results,
 		Scopes:            reports,
 		Complete:          scopesComplete(reports) && !hasMore,
@@ -201,7 +215,15 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		ExcludedCurrentTurn: droppedTurn,
 		Store:               storeName,
 		StoreNote:           storeNote,
-	}, picked
+	}
+	if vectorUnavailable {
+		env.Complete = false
+		env.Warnings = append(env.Warnings, Warning{
+			Code:    "vector_unavailable",
+			Message: "semantic search found no readable vectors in a searched index; returned keyword matches there. Run `rawclaw --reindex-vectors` to build the semantic index.",
+		})
+	}
+	return env, picked
 }
 
 type warningInputs struct {
@@ -339,7 +361,7 @@ func searchOneStore(
 	rawQuery string,
 	fetch, limit int,
 	p retrieve.SearchParams,
-	qvecFn func() []float64,
+	rerank vectorRanker,
 	opts SearchOpts,
 ) (cands []retrieve.Anchor, reports []ScopeReport, hitCeiling bool, vecCov VectorCoverage, note string, ok, pathNoMatch bool) {
 	con, sessions, err := index.OpenConsolidated()
@@ -365,7 +387,7 @@ func searchOneStore(
 	dbp := index.ConsolidatedPath()
 	rows, exhausted := storeAnchors(con, rawQuery, fetch, limit, p)
 	hitCeiling = !exhausted
-	rows = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
+	rows = rankStore(con, dbp, rows, fetch, p, rerank)
 	detail := fmt.Sprintf("%d sessions", sessions)
 	if narrowed {
 		detail += fmt.Sprintf(" · narrowed to %d project(s)", len(projects))
@@ -387,7 +409,7 @@ func searchOneStore(
 	return rows, reports, hitCeiling, vecCov, "", true, pathNoMatch
 }
 
-func searchFolder(tdir, rawQuery string, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64, opts SearchOpts) ([]retrieve.Anchor, []ScopeReport, bool, bool) {
+func searchFolder(tdir, rawQuery string, fetch, limit int, p retrieve.SearchParams, rerank vectorRanker, opts SearchOpts) ([]retrieve.Anchor, []ScopeReport, bool, bool) {
 	report := ScopeReport{Dir: tdir, Project: paths.ProjectLabel(tdir)}
 	dbp, status, err := scopes.Resolve(view.Scope{TDir: tdir}, false)
 	if err != nil {
@@ -421,7 +443,7 @@ func searchFolder(tdir, rawQuery string, fetch, limit int, p retrieve.SearchPara
 	p.SourceTool = opts.Source
 	rows := retrieve.MatchAnchors(con, rawQuery, fetch, p)
 	ceiling := len(rows) >= fetch
-	rows = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
+	rows = rankStore(con, dbp, rows, fetch, p, rerank)
 	switch {
 	case status == index.IndexStale:
 		report.Status = ScopeStaleFallback
@@ -434,16 +456,8 @@ func searchFolder(tdir, rawQuery string, fetch, limit int, p retrieve.SearchPara
 	return rows, []ScopeReport{report}, ceiling, pathNoMatch
 }
 
-func rankStore(con *sql.DB, dbp string, rows []retrieve.Anchor, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64) []retrieve.Anchor {
-	if qvecFn != nil {
-		if len(rows) >= limit {
-			qvecFn = nil
-		}
-	}
-
-	if qvecFn != nil && store.HasVectors(con) {
-		rows = semantic.Fuse(con, rows, qvecFn(), fetch, p)
-	}
+func rankStore(con *sql.DB, dbp string, rows []retrieve.Anchor, fetch int, p retrieve.SearchParams, rerank vectorRanker) []retrieve.Anchor {
+	rows = rerank(con, rows, fetch, p)
 
 	routines, _ := store.RoutineSet(con)
 	for i := range rows {
@@ -528,9 +542,8 @@ func collectCandidates(
 	scope []view.Scope,
 	query string,
 	fetch int,
-	limit int,
 	p retrieve.SearchParams,
-	qvecFn func() []float64,
+	rerank vectorRanker,
 ) ([]retrieve.Anchor, []ScopeReport, bool, VectorCoverage) {
 	cands := []retrieve.Anchor{}
 	reports := make([]ScopeReport, 0, len(scope))
@@ -556,10 +569,7 @@ func collectCandidates(
 		if len(rows) >= fetch {
 			hitCeiling = true
 		}
-		lexicalEnough := len(rows) >= limit
-		if qvecFn != nil && !lexicalEnough && store.HasVectors(con) {
-			rows = semantic.Fuse(con, rows, qvecFn(), fetch, p)
-		}
+		rows = rerank(con, rows, fetch, p)
 		routines, _ := store.RoutineSet(con)
 		for i := range rows {
 			rows[i].Root = retrieve.LineageRoot(con, rows[i].SessionID)
