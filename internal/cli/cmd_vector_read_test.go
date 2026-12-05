@@ -42,7 +42,7 @@ func TestVectorOnlySearchReturnsReadableScopedMessage(t *testing.T) {
 			return
 		}
 		switch req.Prompt {
-		case target, query:
+		case target, query, "copper kettle compass", "vessel kettle compass":
 			fmt.Fprint(w, `{"embedding":[1,0]}`)
 		case other:
 			fmt.Fprint(w, `{"embedding":[0,1]}`)
@@ -81,9 +81,25 @@ func TestVectorOnlySearchReturnsReadableScopedMessage(t *testing.T) {
 			t.Fatalf("read returned %s", out)
 		}
 	}
-	for _, flags := range [][]string{nil, {"--no-vector"}, {"--vector", "--source", "codex"}, {"--vector", "--role", "assistant"}, {"--vector", "--since", "2026-10-01"}, {"--vector", "--before", "2026-08-01"}, {"--vector", "--min-messages", "2"}} {
+	for _, flags := range [][]string{nil, {"--no-vector"}, {"--vector", "--source", "codex"}, {"--vector", "--role", "assistant"}, {"--vector", "--since", "2026-10-01"}, {"--vector", "--before", "2026-08-01"}, {"--vector", "--min-messages", "2"}, {"--vector", "--exact"}} {
 		if hits := search(flags...); len(hits) != 0 {
 			t.Errorf("flags %v returned %+v", flags, hits)
+		}
+	}
+	var mixed agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(run(`"copper kettle" compass`, "--vector", "--json")), &mixed); err != nil {
+		t.Fatal(err)
+	}
+	if len(mixed.Results) != 1 || mixed.Results[0].SessionID == sid {
+		t.Fatalf("quoted phrase admitted a message without the phrase: %+v", mixed.Results)
+	}
+	for _, term := range []string{"compass NOT compass", `"nautical navigation"`, `"vessel kettle" compass`} {
+		var prohibited agentproto.SearchEnvelope
+		if err := json.Unmarshal([]byte(run(term, "--vector", "--limit", "1", "--json")), &prohibited); err != nil {
+			t.Fatal(err)
+		}
+		if len(prohibited.Results) != 0 {
+			t.Fatalf("constrained query %q returned an excluded message: %+v", term, prohibited.Results)
 		}
 	}
 	if hits := search("--vector", "--exclude-path", "harbor$"); len(hits) != 1 || hits[0].Snippet != other {
