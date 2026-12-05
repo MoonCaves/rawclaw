@@ -77,6 +77,20 @@ func allSearchScopes(failed scopes.CatalogFailures, ctx context.Context, source 
 	return failed.All(ctx, source, reindex, pathPred)
 }
 
+// projectTranscriptDir resolves the Claude folder only for an enabled Claude source.
+// This is the same source dispatch used by refreshThisProject.
+func projectTranscriptDir(o *Options) string {
+	for _, reg := range sources.Registered() {
+		if o.Source != "" && o.Source != reg.ID {
+			continue
+		}
+		if reg.ID == "claude" {
+			return resolveTDir(o.Dir, o.DirSet)
+		}
+	}
+	return ""
+}
+
 // runReindexVectors builds/updates the semantic index for the scope.
 func runBrowse(ctx context.Context, w io.Writer, o *Options) error {
 	if o.pathScoped() || o.Source != "" || (o.All && !o.ThisProject) {
@@ -406,10 +420,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	}
 	label := ""
 	if o.ThisProject {
-		var td string
-		if scopes.MatchesSource("claude", o.Source) {
-			td = resolveTDir(o.Dir, o.DirSet)
-		}
+		td := projectTranscriptDir(o)
 		projLabel := ""
 		if td != "" && isDir(td) {
 			projLabel = paths.ProjectLabel(td)
@@ -418,26 +429,8 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		}
 		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
-			// Preserve thisScope's explicit transcript-directory precedence.
 			if !o.DirSet || td != o.Dir {
-				// RawClaw's container refresh matches the recorded CWD before
-				// indexing. Only a Git target can include sibling worktrees.
-				target := paths.Realpath(paths.ExpandHome(o.Dir))
-				match := func(cwd string) bool { return cwd != "" && paths.Realpath(cwd) == target }
-				if gitRoot := paths.GitRoot(target); gitRoot != "" {
-					match = func(cwd string) bool {
-						if cwd == "" {
-							return false
-						}
-						scCWD := paths.Realpath(cwd)
-						if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
-							return true
-						}
-						return scCWD != "" && scCWD == target
-					}
-				}
-				all := sopts.CatalogFailures.All(ctx, o.Source, o.Reindex, match)
-				if matched := scopes.FilterByProjectDir(all, o.Dir); len(matched) > 0 {
+				if matched := sopts.CatalogFailures.ForProject(ctx, o.Source, o.Reindex, o.Dir); len(matched) > 0 {
 					return matched
 				}
 			}

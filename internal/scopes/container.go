@@ -40,10 +40,10 @@ func (failed CatalogFailures) discover(adapter source.Source) ([]source.Containe
 // nonmatching live CWDs before any per-CWD index is ensured; orphan discovery is
 // deliberately unchanged.
 func containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
-	return CatalogFailures(nil).containerScopes(sourceID, adapter, labelFn, reindex, pathPreds...)
+	return CatalogFailures(nil).containerScopes(sourceID, adapter, labelFn, reindex, "", pathPreds...)
 }
 
-func (failed CatalogFailures) containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
+func (failed CatalogFailures) containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, projectDir string, pathPreds ...func(string) bool) []view.Scope {
 	var pathPred func(string) bool
 	if len(pathPreds) > 0 {
 		pathPred = pathPreds[0]
@@ -74,17 +74,22 @@ func (failed CatalogFailures) containerScopes(sourceID string, adapter source.So
 		if pathPred != nil && !pathPred(cwd) {
 			continue
 		}
-		_, istatus, ierr := index.EnsureIndexedContainers(dbp, reindex, byCWD[cwd], adapter.Messages, sourceID, "")
-		if ierr != nil {
-			slog.Warn("scopes: "+sourceID+" index failed", "cwd", cwd, "err", ierr)
-		}
 		out = append(out, view.Scope{
 			Project: labelFn(cwd),
 			DBP:     dbp,
 			CWD:     cwd,
 			Source:  sourceID,
-			Stale:   istatus == index.IndexStale || ierr != nil,
 		})
+	}
+	// As in refreshThisProject, select scopes by their recorded directories
+	// before opening their indexes. An empty projectDir retains every scope.
+	out = FilterByProjectDir(out, projectDir)
+	for i, sc := range out {
+		_, status, err := index.EnsureIndexedContainers(sc.DBP, reindex, byCWD[sc.CWD], adapter.Messages, sourceID, "")
+		if err != nil {
+			slog.Warn("scopes: "+sourceID+" index failed", "cwd", sc.CWD, "err", err)
+		}
+		out[i].Stale = status == index.IndexStale || err != nil
 	}
 	out = append(out, orphanContainerScopes(sourceID, liveDBs)...)
 	return out

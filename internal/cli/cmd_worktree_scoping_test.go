@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/MoonCaves/rawclaw/internal/agentproto"
+	"github.com/MoonCaves/rawclaw/internal/store"
 )
 
 // TestThisProject_GitWorktreeScoping verifies that when rawclaw is executed with
@@ -125,5 +126,12 @@ func TestThisProjectNonGitReindex(t *testing.T) {
 	}
 	if len(env.Results) != 1 || env.Results[0].SessionID != "chosen-session" {
 		t.Errorf("selected directory: wrong hits: %+v", env.Results)
+	}
+	dbs, err := filepath.Glob(filepath.Join(store.CacheDir(), "codex-*.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dbs) != 1 {
+		t.Errorf("selected directory created %d Codex databases, want 1: %v", len(dbs), dbs)
 	}
 }

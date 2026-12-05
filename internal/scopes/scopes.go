@@ -47,9 +47,18 @@ func (failed CatalogFailures) All(ctx context.Context, sourceFilter string, rein
 	if len(pathPreds) > 0 {
 		pathPred = pathPreds[0]
 	}
+	return failed.collect(ctx, sourceFilter, reindex, "", pathPred)
+}
+
+// ForProject selects the recorded project scopes before rebuilding their live indexes.
+func (failed CatalogFailures) ForProject(ctx context.Context, sourceFilter string, reindex bool, dir string) []view.Scope {
+	return FilterByProjectDir(failed.collect(ctx, sourceFilter, reindex, dir, nil), dir)
+}
+
+func (failed CatalogFailures) collect(ctx context.Context, sourceFilter string, reindex bool, dir string, pathPred func(string) bool) []view.Scope {
 	var out []view.Scope
 	for _, reg := range sources.Registered() {
-		if !MatchesSource(reg.ID, sourceFilter) {
+		if sourceFilter != "" && sourceFilter != reg.ID {
 			continue
 		}
 		if reg.ID == "claude" {
@@ -64,19 +73,14 @@ func (failed CatalogFailures) All(ctx context.Context, sourceFilter string, rein
 		if labelFn == nil {
 			labelFn = func(cwd string) string { return defaultContainerLabel(reg.ID, cwd) }
 		}
-		out = append(out, failed.containerScopes(reg.ID, reg.New(), labelFn, reindex, pathPred)...)
+		out = append(out, failed.containerScopes(reg.ID, reg.New(), labelFn, reindex, dir, pathPred)...)
 	}
 	for _, sc := range Archive(ctx, reindex) {
-		if MatchesSource(sc.Source, sourceFilter) {
+		if sourceFilter == "" || sc.Source == sourceFilter {
 			out = append(out, sc)
 		}
 	}
 	return out
-}
-
-// MatchesSource applies the runtime filter shared by live and archived scopes.
-func MatchesSource(source, filter string) bool {
-	return filter == "" || source == filter
 }
 
 // Archive returns the transcript-archive scopes: every foreign machine dir in
