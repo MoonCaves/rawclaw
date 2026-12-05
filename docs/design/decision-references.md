@@ -658,6 +658,8 @@ Sherlog uses separate selectors for all transcripts under an explicit source roo
 
 The source uses go-critic’s documented equivalent `else if` form for the transcript refresh fallback. [go-critic checker (MIT)](https://github.com/go-critic/go-critic/blob/090deb13e631b9e557b40c7af3c81005fc8df459/checkers/elseif_checker.go#L22-L32)
 
+The Claude Agent SDK dispatches a requested directory to its directory-specific session reader. MothX reads the selected session directory, resolves its stored working directories and supplies them to one ranked query. Claude Sessions Search filters individual transcripts by their recorded working directories and labels each result from that session's metadata. [SDK directory dispatch (MIT)](https://github.com/anthropics/claude-agent-sdk-python/blob/6a1d71ee3c28fb5d01bd4a8fe5e6fdcf41ba4981/src/claude_agent_sdk/_internal/sessions.py#L722-L738) · [MothX directory search (MIT)](https://github.com/oschina/mothx/blob/b6be58fee81dfa705b1a7074736abe33d2f8630b/internal/session/session.go#L432-L461) · [Claude Sessions Search filter and result labels (MIT)](https://github.com/gojira/claude-sessions-search/blob/b0701d72d581a066752c2c95d20e8c17ced39885/src/claude_sessions_search/cli.py#L217-L253)
+
 ## Scoped browse within a read snapshot (#212)
 
 DocSetQuery checks a candidate's resolved path when it is present and keeps an entry identified by ID when its path is absent. RawClaw uses its existing path predicate for recorded directories. [DocSetQuery candidate traversal (MIT)](https://github.com/PaulSolt/DocSetQuery/blob/ba68aabe2c84e907789d4c0043f97568ec8cdcfd/tools/docset_query.py#L353-L368)
