@@ -59,7 +59,7 @@ func VecAll(con *sql.DB) ([]VecRow, error) {
 // SearchVectors selects live, addressable messages in scope before the cosine top-k.
 func SearchVectors(tx *sql.Tx, f Filter) ([]VecRow, error) {
 	sqlText := `SELECT v.session_id, v.content_hash, v.msg_id, v.vec FROM chunk_vec v
-		JOIN messages m ON m.id=v.msg_id
+		JOIN messages m ON m.session_id=v.session_id AND m.id=v.msg_id
 		JOIN sessions s ON s.id=m.session_id`
 	where, args := f.appendWhere(nil, nil)
 	if len(where) > 0 {
