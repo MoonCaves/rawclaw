@@ -208,7 +208,7 @@ func TestChoiceValidation(t *testing.T) {
 // nothing, and exits cleanly — proving the flag is wired through Execute without
 // requiring a real corpus. Composes with --this-project.
 func TestDebugSearchFlagRoutes(t *testing.T) {
-	t.Parallel()
+	newArchiveHome(t)
 
 	cmd := NewRootCmd(BuildInfo{})
 	var out bytes.Buffer
