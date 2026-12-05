@@ -103,6 +103,25 @@ func TestEnsureIndexedContainers(t *testing.T) {
 	if n2 != 2 {
 		t.Errorf("re-run sessions = %d, want 2", n2)
 	}
+
+	// A forced scan rereads the unchanged root and retains the other session
+	// after its source no longer lists it.
+	if _, _, err := EnsureIndexedContainers(dbp, true, cs[:1], func(c source.Container) ([]model.Message, error) {
+		return []model.Message{{Role: "user", Text: "refreshed root"}}, nil
+	}, "codex", ""); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := store.ConnectRO(dbp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	if got := scalar(t, fresh, "SELECT content FROM messages WHERE session_id='root1'"); got != "refreshed root" {
+		t.Errorf("forced read returned %q", got)
+	}
+	if got := scalar(t, fresh, "SELECT only_copy_since IS NOT NULL FROM sessions WHERE id='sub1'"); got != "1" {
+		t.Errorf("missing session retained flag = %s, want 1", got)
+	}
 }
 
 // TestReindexContainer_RollbackOnFailure verifies that a write failure during

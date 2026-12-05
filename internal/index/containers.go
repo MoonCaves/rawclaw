@@ -19,6 +19,8 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/retention"
 	"github.com/MoonCaves/rawclaw/internal/source"
 	"github.com/MoonCaves/rawclaw/internal/store"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // MessagesFunc yields one container's normalized messages — a source adapter's
@@ -286,12 +288,19 @@ func EnsureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 }
 
 func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, msgs MessagesFunc, sourceID, origin string) (nSessions int, status IndexStatus, err error) {
-	if reindex {
-		if _, statErr := os.Stat(dbp); statErr == nil {
-			_ = os.Remove(dbp) // best-effort; ignore a remove error
+	con, openErr := store.ConnectRW(dbp)
+	// Keep --reindex recovery for a cache SQLite cannot open. Other open
+	// failures, including a busy database, cannot authorize removal.
+	var sqliteErr *sqlite.Error
+	if reindex && errors.As(openErr, &sqliteErr) {
+		switch sqliteErr.Code() & 0xff {
+		case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT:
+			if err := os.Remove(dbp); err != nil {
+				return 0, IndexStatusUnknown, errors.Join(openErr, err)
+			}
+			con, openErr = store.ConnectRW(dbp)
 		}
 	}
-	con, openErr := store.ConnectRW(dbp)
 	if openErr != nil {
 		return store.CountSessions(dbp), IndexStale, nil
 	}
@@ -303,7 +312,7 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 		}
 		return 0, IndexStatusUnknown, fmt.Errorf("ensure schema: %w", err)
 	}
-	if err := updateContainers(con, cs, msgs, sourceID, origin); err != nil {
+	if err := updateContainers(con, cs, msgs, sourceID, origin, reindex); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
@@ -327,7 +336,7 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 // driven parallel of UpdateIndex. A container whose messages fail to load is
 // left untouched (existing rows + watermark preserved), never partially
 // written.
-func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sourceID, origin string) error {
+func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sourceID, origin string, reindex bool) error {
 	onDisk := make(map[string]struct{}, len(cs))
 	for _, c := range cs {
 		onDisk[realpath(c.Path)] = struct{}{}
@@ -353,19 +362,13 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 		if isMember(tombstoned, c.ID) {
 			continue // user-deleted session: honor across reindex
 		}
-		var prev fileMeta
-		var found bool
-		if prev, found = cur[rp]; found {
-			if absDiff(prev.mtime, mtime) < 0.001 && prev.size == size {
-				if prev.fp == fp {
-					continue
-				}
+		if prev, found := cur[rp]; found && !reindex {
+			if absDiff(prev.mtime, mtime) < 0.001 && prev.size == size && prev.fp == fp {
+				continue
 			}
-		}
-
-		// Fast path: incremental tail ingest if file grew append-only.
-		if found && appendTailIfPossible(con, c, sourceID, rawPath, rp, origin, prev, mtime, size) {
-			continue
+			if appendTailIfPossible(con, c, sourceID, rawPath, rp, origin, prev, mtime, size) {
+				continue
+			}
 		}
 
 		ms, mErr := msgs(c)
