@@ -315,16 +315,19 @@ func ensureIndexedContainers(dbp string, reindex bool, scan source.Discovery, ms
 	defer con.Close()
 
 	populate := func(ctx context.Context, conn *sql.Conn) error {
-		// The base DDL has just recreated file_index. Install its incremental
+		// Lifted from MoonCaves/rawclaw internal/index/index.go L457-L471 at abb0e573.
+		// rawclaw: the base DDL has just recreated file_index. Install its incremental
 		// watermark column before invoking the ordinary row writer.
 		if _, err := conn.ExecContext(ctx, "ALTER TABLE file_index ADD COLUMN byte_offset INTEGER"); err != nil {
 			return err
 		}
-		// A new FTS index over an empty messages table is complete. Subsequent
+		// Lifted from MoonCaves/rawclaw internal/index/index.go L194-L211 at abb0e573.
+		// rawclaw: a new FTS index over an empty messages table is complete. Subsequent
 		// inserts maintain it through the triggers installed by EnsureBaseSchema.
 		if _, err := conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1'); DELETE FROM meta WHERE key='"+trigramWatermarkKey+"'", trigramBackfillKey); err != nil {
 			return err
 		}
+		// Lifted from MoonCaves/rawclaw internal/index/index.go L299-L304 at abb0e573.
 		if _, err := conn.ExecContext(ctx, "INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
 			return err
 		}
