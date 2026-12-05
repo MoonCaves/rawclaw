@@ -44,7 +44,7 @@ func All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...fu
 	}
 	var out []view.Scope
 	for _, reg := range sources.Registered() {
-		if sourceFilter != "" && sourceFilter != reg.ID {
+		if !MatchesSource(reg.ID, sourceFilter) {
 			continue
 		}
 		if reg.ID == "claude" {
@@ -61,18 +61,17 @@ func All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...fu
 		}
 		out = append(out, containerScopes(reg.ID, reg.New(), labelFn, reindex, pathPred)...)
 	}
-	return append(out, FilterBySource(Archive(ctx, reindex), sourceFilter)...)
-}
-
-// FilterBySource keeps the scopes belonging to the requested runtime.
-func FilterBySource(scopes []view.Scope, sourceFilter string) []view.Scope {
-	var out []view.Scope
-	for _, sc := range scopes {
-		if sourceFilter == "" || sc.Source == sourceFilter {
+	for _, sc := range Archive(ctx, reindex) {
+		if MatchesSource(sc.Source, sourceFilter) {
 			out = append(out, sc)
 		}
 	}
 	return out
+}
+
+// MatchesSource applies the runtime filter shared by live and archived scopes.
+func MatchesSource(source, filter string) bool {
+	return filter == "" || source == filter
 }
 
 // Archive returns the transcript-archive scopes: every foreign machine dir in
@@ -109,12 +108,6 @@ func ArchiveLookup() []view.Scope {
 	return a.LookupScopes()
 }
 
-// ClaudeDir is a live transcript-directory scope. Resolve opens this directory
-// through the Claude directory-walk ingester (index.go L619-L624).
-func ClaudeDir(dir string) view.Scope {
-	return view.Scope{Project: paths.ProjectLabel(dir), TDir: dir, Source: "claude"}
-}
-
 // Claude returns the union of (a) the lazy live Claude project scopes — TDir set,
 // db resolved on demand by Resolve (preserving the original per-project,
 // index-at-search-time timing) — and (b) EAGER read-only scopes for orphaned
@@ -126,7 +119,7 @@ func Claude() []view.Scope {
 	out := make([]view.Scope, 0, len(dirs))
 	liveDBs := make(map[string]struct{}, len(dirs)) // db paths already covered by a live dir
 	for _, d := range dirs {
-		out = append(out, ClaudeDir(d))
+		out = append(out, view.Scope{Project: paths.ProjectLabel(d), TDir: d, Source: "claude"})
 		liveDBs[index.DBPath(d)] = struct{}{}
 	}
 	out = append(out, orphanClaudeScopes(liveDBs)...)
@@ -138,7 +131,7 @@ func ClaudeLive() []view.Scope {
 	dirs := paths.AllProjectDirs()
 	out := make([]view.Scope, 0, len(dirs))
 	for _, d := range dirs {
-		out = append(out, ClaudeDir(d))
+		out = append(out, view.Scope{Project: paths.ProjectLabel(d), TDir: d, Source: "claude"})
 	}
 	return out
 }
@@ -347,23 +340,22 @@ func FilterByPath(scope []view.Scope, include, exclude string) []view.Scope {
 	return out
 }
 
-// ProjectDirPredicate matches recorded working directories using the same Git
-// root and physical-path rules as FilterByProjectDir. Lifted from this file
-// L342-L367 @64d9d702be572fb0df963d9fbdd8ade272194b64 (MIT).
+// projectRootOrCWD follows Localview's candidate identity (lib.rs L34-L35,
+// L56-L63). RawClaw's GitRoot also resolves linked worktrees.
+func projectRootOrCWD(cwd string) string {
+	dir := paths.Realpath(cwd)
+	if root := paths.GitRoot(dir); root != "" {
+		return root
+	}
+	return dir
+}
+
+// ProjectDirPredicate applies the same project identity to the requested
+// directory and each candidate's recorded working directory.
 func ProjectDirPredicate(dir string) func(string) bool {
-	targetDir := paths.Realpath(paths.ExpandHome(dir))
-	gitRoot := paths.GitRoot(targetDir)
+	target := projectRootOrCWD(paths.ExpandHome(dir))
 	return func(cwd string) bool {
-		if cwd == "" {
-			return false
-		}
-		scCWD := paths.Realpath(cwd)
-		if gitRoot != "" {
-			if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
-				return true
-			}
-		}
-		return scCWD != "" && scCWD == targetDir
+		return cwd != "" && projectRootOrCWD(cwd) == target
 	}
 }
 

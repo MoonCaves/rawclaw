@@ -47,7 +47,7 @@ func transcriptDirScope(w io.Writer, o *Options, td string) ([]view.Scope, strin
 		}
 		return nil, "", false
 	}
-	return []view.Scope{scopes.ClaudeDir(td)}, td, true
+	return []view.Scope{{Project: paths.ProjectLabel(td), TDir: td}}, td, true
 }
 
 // allScope builds the search scope spanning the requested runtime(s) — Claude
@@ -397,7 +397,10 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	}
 	label := ""
 	if o.ThisProject {
-		td := resolveTDir(o.Dir, o.DirSet)
+		var td string
+		if scopes.MatchesSource("claude", o.Source) {
+			td = resolveTDir(o.Dir, o.DirSet)
+		}
 		projLabel := ""
 		if td != "" && isDir(td) {
 			projLabel = paths.ProjectLabel(td)
@@ -416,7 +419,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 				}
 			}
 			sc, _, _ := transcriptDirScope(cmd.ErrOrStderr(), o, td)
-			return scopes.FilterBySource(sc, o.Source)
+			return sc
 		}
 		if projLabel != "" {
 			label = "on " + projLabel
