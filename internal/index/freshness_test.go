@@ -785,4 +785,16 @@ func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("claude", "")
+
+	run := filepath.Join(subagents, "workflows", "wf_now")
+	if err := os.MkdirAll(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONL(t, filepath.Join(run, "agent-workflow.jsonl"), `{"type":"user","uuid":"9f3e1c25-1111-2222-3333-444455556666","timestamp":"2026-08-20T12:00:00Z","message":{"role":"user","content":"workflow transcript"}}`)
+	check("claude", "unindexed_transcripts_exist")
+	check("codex", "")
+	if err := UpdateIndex(con, project); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "")
 }

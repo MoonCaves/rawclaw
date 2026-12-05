@@ -14,7 +14,7 @@ All notable changes to RawClaw are documented in this file.
 
 - Overlapping ingest hooks now initialize a shared cache atomically. Ingest also repairs missing search triggers and inconsistent search-index rows left by earlier competing rebuilds.
 
-- Detect new Claude subagent transcripts under `<session>/subagents/` during bounded project freshness checks.
+- Detect new Claude subagent transcripts and workflow-agent transcripts during bounded project freshness checks.
 - `topics --session` reports a database error when saved topics cannot be read. A project that has never stored topics still returns an empty result.
 - RawClaw now finds Hermes sessions that have no recorded working directory, including when you look them up by session ID.
 - Include the existing Hermes adapter in the shared `--source` help roster.
