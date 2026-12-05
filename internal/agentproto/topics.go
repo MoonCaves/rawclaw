@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 
 	"github.com/MoonCaves/rawclaw/internal/index"
@@ -246,21 +247,13 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 	}
 	if projectDir != "" {
 		targetDir := paths.Realpath(paths.ExpandHome(projectDir))
-		gitRoot := paths.GitRoot(targetDir)
+		match := scopes.ProjectDirPredicate(targetDir)
 		dirMatching := map[string]bool{}
+		matchingCWDs := map[string]bool{}
 		for _, sr := range scopeRows {
-			scCWD := paths.Realpath(sr.CWD)
-			matched := false
-			if gitRoot != "" {
-				if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
-					matched = true
-				}
-			}
-			if !matched && scCWD != "" && scCWD == targetDir {
-				matched = true
-			}
-			if matched {
+			if match(sr.CWD) {
 				dirMatching[sr.Project] = true
+				matchingCWDs[sr.CWD] = true
 			}
 		}
 		if len(dirMatching) == 0 {
@@ -269,6 +262,9 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 			if project != "" {
 				dirMatching[project] = true
 			}
+		}
+		if len(matchingCWDs) > 0 {
+			directories = slices.DeleteFunc(directories, func(cwd string) bool { return !matchingCWDs[cwd] })
 		}
 		for k := range keep {
 			if !dirMatching[k] {

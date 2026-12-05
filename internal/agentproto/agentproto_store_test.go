@@ -488,4 +488,9 @@ func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 			t.Fatalf("topics for %s: %+v, %v", name, result.Hits, err)
 		}
 	}
+	env := Search("saffron", nil, SearchOpts{ProjectDir: filepath.Join(root, "left", "shared"),
+		IncludePath: "right", Limit: 1, ScopeFallback: noFallback}, nil)
+	if len(env.Results) != 0 {
+		t.Fatalf("disjoint project and path filters returned %+v", env.Results)
+	}
 }
