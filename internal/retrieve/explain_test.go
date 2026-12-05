@@ -113,30 +113,30 @@ func TestSearchExplained(t *testing.T) {
 	}{
 		{
 			// Symmetric content -> bm25 ties -> m.id tiebreak gives insertion
-			// order (alpha then beta), the regime stays bm25-only.
-			name: "single-term bm25-only regime",
+			// order (alpha then beta). Both input lists give both hits rank one.
+			name: "single-term rank fusion over tied inputs",
 			msgs: []testMsg{
 				{sessionID: "alpha", role: "user", tsISO: "2026-06-01", ts: 1, content: "the kubernetes note here"},
 				{sessionID: "beta", role: "user", tsISO: "2026-06-02", ts: 2, content: "the kubernetes note here"},
 			},
 			query:      "kubernetes",
 			wantSIDs:   []string{"alpha", "beta"},
-			wantMethod: MethodBM25,
+			wantMethod: MethodRRF,
 			wantCov:    []int{1, 1},
-			wantBM25:   []int{0, 1},
+			wantBM25:   []int{-1, -1},
 			wantRec:    []float64{0, 0},
 		},
 		{
-			name: "multi-term coverage re-rank floats higher coverage up",
+			name: "multi-term rank fusion floats the higher ranked hit up",
 			msgs: []testMsg{
 				{sessionID: "alpha", role: "user", tsISO: "2026-06-01", ts: 1, content: "only kubernetes here"},
 				{sessionID: "beta", role: "user", tsISO: "2026-06-02", ts: 2, content: "redis and memcached together"},
 			},
 			query:      "kubernetes redis memcached",
 			wantSIDs:   []string{"beta", "alpha"}, // beta covers 2 terms, alpha covers 1
-			wantMethod: MethodBM25Coverage,
+			wantMethod: MethodRRF,
 			wantCov:    []int{2, 1},
-			wantBM25:   []int{-1, -1}, // not recoverable after coverage re-sort
+			wantBM25:   []int{-1, -1}, // the two input lists have independent ranks
 			wantRec:    []float64{0, 0},
 		},
 		{
@@ -166,6 +166,9 @@ func TestSearchExplained(t *testing.T) {
 			}
 			if len(ex) != len(hits) {
 				t.Fatalf("explains len %d != hits len %d (must be parallel)", len(ex), len(hits))
+			}
+			if tt.wantMethod == MethodRRF && ex[0].Value != 1.0/(60+1)+1.0/(60+1) {
+				t.Errorf("first score = %v, want the two first-place contributions", ex[0].Value)
 			}
 			for i := range ex {
 				if ex[i].Method != tt.wantMethod {

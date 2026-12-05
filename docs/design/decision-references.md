@@ -2,6 +2,10 @@
 
 Source: created here as a catalog of verified upstream material; the linked immutable files own the patterns.
 
+## Rank-fusion score explanations
+
+OpenSearch looks up the fused score recorded for the selected document and labels its explanation with the fusion technique. RawClaw’s two ranked lists can have different BM25 positions. Its existing unavailable-ordinal marker applies to that result. The JSON score value is the stored sum. MongoDB’s independent double-precision fixture computes the same two first-place contributions. [OpenSearch fused-score explanation (Apache-2.0)](https://github.com/opensearch-project/neural-search/blob/c9c5864ae370b18da78c1585d04df1ed8d9bdab4/src/main/java/org/opensearch/neuralsearch/search/explain/FusedDocExplanations.java#L181-L198) · [RRF technique name](https://github.com/opensearch-project/neural-search/blob/c9c5864ae370b18da78c1585d04df1ed8d9bdab4/src/main/java/org/opensearch/neuralsearch/processor/combination/RRFScoreCombinationTechnique.java#L24-L28) · [Elasticsearch per-input rank positions and missing rank](https://github.com/elastic/elasticsearch/blob/7a2bbac78b0d4fb7433004283b98da5e14bd0230/x-pack/plugin/rank-rrf/src/main/java/org/elasticsearch/xpack/rank/rrf/RRFRankDoc.java#L28-L43) · [MongoDB numeric reference](https://github.com/mongodb/mongo/blob/86b27d5e08f378dcc8d52883095136eaea5e7e9e/jstests/with_mongot/e2e/hybridSearch/ranked_fusion_score_details_test.js#L172-L193)
+
 ## Forced container reindex and retained history
 
 A forced scan rereads every listed container. The existing per-session transaction replaces its messages. Retention reconciles the complete listing with the previous project index, including sessions whose source disappeared. Explicit tombstones and mirror mode still prune eligible rows.

@@ -271,6 +271,7 @@ type scoredHit struct {
 //   - sort overlay (newest/oldest): a recency sort REPLACES relevance entirely;
 //     bm25 and coverage do not influence position.
 const (
+	MethodRRF          = "rrf"
 	MethodBM25         = "bm25 only"
 	MethodBM25Coverage = "bm25 + coverage re-rank"
 	MethodSortOverlay  = "sort overlay (recency)"
@@ -278,7 +279,7 @@ const (
 
 // ScoreExplain is the LLM-free, honest breakdown of WHY one hit landed at its
 // rank. It carries only what the real ranking actually uses — it does NOT
-// fabricate a composite scalar score, because RawClaw has none.
+// fabricate a scalar score. Value is supplied by the ranker when it produced one.
 //
 // Honesty notes (read these before trusting a field):
 //   - BM25 is NOT selected as a scalar by the live query (the SQL orders by the
@@ -292,19 +293,21 @@ const (
 //   - Final is the hit's 0-based ordinal in the returned slice (its actual
 //     position), NOT a computed score. Method names the rule that produced it.
 type ScoreExplain struct {
-	BM25Rank int      `json:"bm25_rank"` // ordinal in bm25 order; -1 when a sort overlay ordered the hit
-	Coverage int      `json:"coverage"`  // distinct query terms matched (the real re-rank key)
-	Recency  float64  `json:"recency"`   // 1 = a recency sort overlay set the order, else 0
-	Final    int      `json:"final"`     // 0-based ordinal position in the returned results
-	Method   string   `json:"method"`    // ranking regime: one of the Method* constants
-	Terms    []string `json:"terms"`     // the lowercased distinct query terms scored against
-	Tier     string   `json:"tier"`      // sort tier: "normal" or "routine"
+	BM25Rank int      `json:"bm25_rank"`       // ordinal in bm25 order; -1 when a sort overlay ordered the hit
+	Coverage int      `json:"coverage"`        // distinct query terms matched (the real re-rank key)
+	Recency  float64  `json:"recency"`         // 1 = a recency sort overlay set the order, else 0
+	Final    int      `json:"final"`           // 0-based ordinal position in the returned results
+	Method   string   `json:"method"`          // ranking regime: one of the Method* constants
+	Terms    []string `json:"terms"`           // the lowercased distinct query terms scored against
+	Value    float64  `json:"value,omitempty"` // measured fusion score
+	Tier     string   `json:"tier"`            // sort tier: "normal" or "routine"
 }
 
 // ExplainInputs are the real ranking inputs an explainer needs, captured at the
 // same point Search/MatchAnchors compute them. A caller that already ran the
 // search passes the ordered Cov values it observed.
 type ExplainInputs struct {
+	Fused    bool     // the ranker produced a reciprocal-rank score for this result set
 	Terms    []string // distinct lowercased query terms (from lowerSet)
 	Multi    bool     // true when the query OR-expanded (>1 term) — gates coverage re-rank
 	Sort     string   // p.Sort: "" relevance, else "newest"/"oldest" overlay
@@ -363,6 +366,13 @@ func Explain(covs []int, in ExplainInputs) []ScoreExplain {
 	return out
 }
 
+// SetFusion records the ranker's returned score. Each input has its own BM25 rank.
+func (e *ScoreExplain) SetFusion(value float64) {
+	e.Method = MethodRRF
+	e.Value = value
+	e.BM25Rank = -1
+}
+
 // Search runs the FTS5 keyword query against one project's db and returns up to
 // `limit` ranked Hits (OR/coverage re-rank for multi-term plain queries; a
 // single-term query is byte-identical to a plain FTS5 MATCH).
@@ -398,7 +408,13 @@ func SearchExplained(dbp, q string, limit int, p SearchParams) (out []Hit, expla
 		routines = append(routines, scored[i].Routine)
 	}
 	in.Routines = routines
-	return out, Explain(covs, in)
+	explains = Explain(covs, in)
+	if in.Fused {
+		for i := range explains {
+			explains[i].SetFusion(scored[i].fused)
+		}
+	}
+	return out, explains
 }
 
 // rrfAnchors fuses multiple lists of SearchAnchor using RRF with parameter k=60.
@@ -602,7 +618,7 @@ func searchScored(dbp, q string, limit int, p SearchParams) ([]scoredHit, Explai
 		})
 	}
 
-	return scored, ExplainInputs{Terms: lterms, Multi: multi, Sort: p.Sort}
+	return scored, ExplainInputs{Terms: lterms, Multi: multi, Sort: p.Sort, Fused: hitScores != nil}
 }
 
 // haystackFor returns the coverage haystack: raw content when tools are
