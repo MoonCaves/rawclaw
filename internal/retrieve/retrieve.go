@@ -104,6 +104,7 @@ type Anchor struct {
 // SearchParams groups the many optional filters shared by Search / MatchAnchors
 // (keeps signatures under the 4-param guideline). A zero value = no filters.
 type SearchParams struct {
+	RequiredPhrase   string // FTS eligibility constraint shared by mixed lexical and semantic queries.
 	Explain          bool
 	Role             string // "" = any; else "user"/"assistant"
 	Sort             string // "" = relevance; "newest"/"oldest"
@@ -136,6 +137,7 @@ type SearchParams struct {
 // then silently under-return).
 func (p SearchParams) StoreFilter() store.Filter {
 	return store.Filter{
+		RequiredPhrase:   p.RequiredPhrase,
 		IncludeSubagents: p.IncludeSubagents,
 		Role:             p.Role,
 		MinMessages:      p.MinMessages,

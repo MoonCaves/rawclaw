@@ -431,3 +431,19 @@ func containsAll(s string, subs ...string) bool {
 	}
 	return true
 }
+
+func TestSemanticText(t *testing.T) {
+	for _, tc := range []struct{ query, text, phrase string }{
+		{"nautical navigation", "nautical navigation", ""},
+		{`"brass compass"`, "", ""},
+		{`the "brass compass"`, "", ""},
+		{"compass*", "", ""},
+		{`"kettle" compass`, "kettle compass", `"kettle"`},
+		{`"AND" compass "foo*bar"`, "AND compass foo*bar", `"AND" AND "foo*bar"`},
+	} {
+		text, phrase := SemanticText(tc.query)
+		if text != tc.text || phrase != tc.phrase {
+			t.Errorf("%q: got %q and %q, want %q and %q", tc.query, text, phrase, tc.text, tc.phrase)
+		}
+	}
+}

@@ -38,6 +38,23 @@ var (
 	reInfixBoolean   = regexp.MustCompile(`\S\s+(?:AND|OR|NOT)\s+\S`) // FTS5 binary operators require an operand on either side.
 )
 
+// SemanticText returns the text to embed and any quoted phrases that must match.
+// An empty text requests lexical search for a prefix or fully quoted expression.
+func SemanticText(q string) (text, required string) {
+	unquoted := reQuotedAny.ReplaceAllString(q, " ")
+	if strings.Contains(unquoted, "*") {
+		return "", ""
+	}
+	if !strings.Contains(q, `"`) {
+		return q, ""
+	}
+	if StripStopwords(unquoted) == "" {
+		return "", ""
+	}
+	phrases := reQuotedNonEmpty.FindAllString(q, -1)
+	return strings.ReplaceAll(q, `"`, ""), strings.Join(phrases, " AND ")
+}
+
 // ParseTerms splits a query into lowercased phrases (quoted) + bare terms,
 // dropping AND/OR/NOT boolean keywords and trailing '*' wildcards.
 func ParseTerms(q string) []string {
