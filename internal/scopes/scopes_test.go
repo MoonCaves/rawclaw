@@ -273,8 +273,37 @@ func TestCodexUnionsOrphanedDBs_NoLiveContainers(t *testing.T) {
 	if found == nil {
 		t.Fatalf("purged-cwd codex db not discovered as an eager scope; got %+v", scs)
 	}
-	if found.Source != "codex" || found.TDir != "" {
+	// Adapted from RawClaw internal/scopes/scopes.go L316-L331
+	// @ee32e412d8c6113253b784de48439b6d87b16582 (MIT).
+	if got := FilterByPath(scs, "purged-codex-proj", ""); len(got) != 1 || got[0].DBP != dbp {
+		t.Errorf("include retained directory: got %+v", got)
+	}
+	if got := FilterByPath(scs, "", "purged-codex-proj"); len(got) != 0 {
+		t.Errorf("exclude retained directory: got %+v", got)
+	}
+	if found.Source != "codex" || found.TDir != "" || found.CWD != cwd {
 		t.Errorf("orphan codex scope malformed: %+v", *found)
+	}
+	// Older rows can have NULL cwd; the caller's current directory must
+	// never become their project. Adapted from Backstory's no-CWD case,
+	// internal/store/projects.go L151-L166 @08ff4b58461cc0987be029991e25734253c04345 (MIT).
+	con, err := store.ConnectRW(dbp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := con.Exec("UPDATE sessions SET cwd=NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := con.Close(); err != nil {
+		t.Fatal(err)
+	}
+	retained := Codex(false)
+	if len(retained) != 1 || CWD(retained[0]) != "" {
+		t.Fatalf("unknown retained directory: got %+v", retained)
+	}
+	t.Chdir(home)
+	if got := FilterByProjectDir(retained, home); len(got) != 0 {
+		t.Errorf("unknown retained directory matched current directory: %+v", got)
 	}
 }
 

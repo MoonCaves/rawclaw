@@ -306,6 +306,11 @@ func CWD(sc view.Scope) string {
 	if sc.CWD != "" {
 		return sc.CWD
 	}
+	// AgentsView internal/server/cursor_dir.go L13-L24
+	// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
+	if sc.TDir == "" {
+		return ""
+	}
 	return paths.ProjectCWD(sc.TDir)
 }
 
@@ -344,7 +349,13 @@ func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
 	var out []view.Scope
 	seen := make(map[string]struct{})
 	for _, sc := range scopes {
-		scCWD := paths.Realpath(CWD(sc))
+		// AgentsView internal/db/worktree_candidates.go L430-L441
+		// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
+		cwd := CWD(sc)
+		if cwd == "" {
+			continue
+		}
+		scCWD := paths.Realpath(cwd)
 		matched := false
 		if gitRoot != "" {
 			if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {

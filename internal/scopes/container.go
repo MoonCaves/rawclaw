@@ -118,9 +118,34 @@ func orphanContainerScopes(sourceID string, liveDBs map[string]struct{}) []view.
 		if n <= 0 {
 			continue
 		}
-		out = append(out, view.Scope{Project: containerOrphanLabel(sourceID, filepath.Base(dbp)), DBP: dbp, Source: sourceID})
+		// Attach the directory lookup to the emitted record just as the Claude
+		// adapter does with CWD: paths.ProjectCWD(dir) in internal/source/claude/claude.go
+		// L62-L66 @293bdeeb8e40941b1f4594fca46077ddcb6e009e (MIT).
+		out = append(out, view.Scope{
+			Project: containerOrphanLabel(sourceID, filepath.Base(dbp)),
+			DBP:     dbp,
+			CWD:     retainedProjectCWD(dbp),
+			Source:  sourceID,
+		})
 	}
 	return out
+}
+
+// retainedProjectCWD reads the recorded directory of a single-project index.
+// Adapted from RidgetopAi/backstory internal/store/projects.go L151-L166
+// @08ff4b58461cc0987be029991e25734253c04345 (MIT) and RawClaw
+// internal/store/stats.go L31-L42 @ee32e412d8c6113253b784de48439b6d87b16582 (MIT).
+func retainedProjectCWD(dbp string) string {
+	con, err := store.ConnectRO(dbp)
+	if err != nil {
+		return ""
+	}
+	defer con.Close()
+	var cwd string
+	if err := con.QueryRow("SELECT cwd FROM sessions WHERE cwd != '' ORDER BY started_at DESC LIMIT 1").Scan(&cwd); err != nil {
+		return ""
+	}
+	return cwd
 }
 
 // containerDBPath returns a cache db path for a container source cwd group.
