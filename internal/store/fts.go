@@ -104,25 +104,30 @@ func ftsWhere(tbl ftsTable, match string, f Filter) (where []string, args []any)
 		where = append(where, "m.ts_iso <= ?")
 		args = append(args, f.BeforeDate+"T23:59:59.999999999Z")
 	}
-	if len(f.Projects) > 0 {
-		where = append(where, "s.project IN ("+placeholders(len(f.Projects))+")")
-		for _, p := range f.Projects {
-			args = append(args, p)
-		}
-	}
-	if f.CWDs != nil {
-		if len(f.CWDs) == 0 {
-			where = append(where, "1 = 0")
-		} else {
-			// A single binding leaves room for every directory in the ranked query.
-			encoded, _ := json.Marshal(f.CWDs)
-			where = append(where, "COALESCE(s.cwd,'') IN (SELECT value FROM json_each(?))")
-			args = append(args, string(encoded))
-		}
-	}
+	where, args = appendProjectFilters(where, args, f.Projects, f.CWDs)
 	if f.SourceTool != "" {
 		where = append(where, "s.source_tool=?")
 		args = append(args, f.SourceTool)
+	}
+	return where, args
+}
+
+func appendProjectFilters(where []string, args []any, projects, directories []string) ([]string, []any) {
+	if len(projects) > 0 {
+		where = append(where, "s.project IN ("+placeholders(len(projects))+")")
+		for _, p := range projects {
+			args = append(args, p)
+		}
+	}
+	if directories != nil {
+		if len(directories) == 0 {
+			where = append(where, "1 = 0")
+		} else {
+			// A single binding leaves room for every directory in the ranked query.
+			encoded, _ := json.Marshal(directories)
+			where = append(where, "COALESCE(s.cwd,'') IN (SELECT value FROM json_each(?))")
+			args = append(args, string(encoded))
+		}
 	}
 	return where, args
 }

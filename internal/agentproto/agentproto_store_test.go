@@ -462,9 +462,11 @@ func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 		cwd := filepath.Join(root, name, "shared")
 		tdir := t.TempDir()
 		storeSession(t, tdir, name, cwd, 2, "saffron compass")
-		if _, _, _, err := index.EnsureIndexed(tdir, false); err != nil {
+		dbp, _, _, err := index.EnsureIndexed(tdir, false)
+		if err != nil {
 			t.Fatal(err)
 		}
+		tagTopicSegment(t, dbp, name, msgUUID(name, 0), "saffron compass")
 	}
 
 	for _, tc := range []struct {
@@ -477,6 +479,13 @@ func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 			ExcludePath: tc.exclude, Limit: 1, ScopeFallback: noFallback}, nil)
 		if env.Store != StoreConsolidated || len(env.Results) != 1 || env.Results[0].SessionID != tc.want {
 			t.Fatalf("scope %+v returned %s %+v", tc, env.Store, env.Results)
+		}
+	}
+
+	for _, name := range []string{"left", "right"} {
+		result, err := Topics("saffron", nil, TopicsOpts{IncludePath: name, Limit: 1, ScopeFallback: noFallback})
+		if err != nil || len(result.Hits) != 1 || result.Hits[0].ReadRef != fmtRef(name, msgUUID(name, 0)) {
+			t.Fatalf("topics for %s: %+v, %v", name, result.Hits, err)
 		}
 	}
 }
