@@ -30,6 +30,7 @@ func TestDecideRetention_ReplicaAbsenceAuthoritative(t *testing.T) {
 		{"local absent foreign skipped (D2)", false, false, false, false, false, false, ActNone},
 		{"local absent tombstoned prunes (D5)", false, true, true, false, false, false, ActPrune},
 		{"local absent own mirror prunes", false, false, true, false, true, false, ActPrune},
+		{"local present but explicitly deleted", true, true, true, false, false, false, ActPrune},
 		{"local present", true, false, true, false, false, false, ActNone},
 		{"local present clears stale flag", true, false, true, true, false, false, ActClear},
 	}

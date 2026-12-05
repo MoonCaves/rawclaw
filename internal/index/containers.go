@@ -338,6 +338,9 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 // written.
 func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sourceID, origin string, reindex bool) error {
 	onDisk := make(map[string]struct{}, len(cs))
+	for _, c := range cs {
+		onDisk[realpath(c.Path)] = struct{}{}
+	}
 
 	tombstoned, terr := lifecycle.LoadTombstones("")
 	if terr != nil {
@@ -350,15 +353,14 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 	}
 
 	for _, c := range cs {
-		if isMember(tombstoned, c.ID) {
-			continue // user-deleted session: honor across reindex
-		}
 		rp := realpath(c.Path)
-		onDisk[rp] = struct{}{}
 		rawPath := backingFilePath(c.Path)
 		mtime, size, fp, err := backingFileState(rawPath)
 		if err != nil {
 			continue
+		}
+		if isMember(tombstoned, c.ID) {
+			continue // user-deleted session: honor across reindex
 		}
 		if prev, found := cur[rp]; found && !reindex {
 			if absDiff(prev.mtime, mtime) < 0.001 && prev.size == size && prev.fp == fp {

@@ -30,15 +30,14 @@ type Result struct {
 // deleted any session whose backing file was absent from the disk walk. For each
 // file_index row:
 //
+//   - session explicitly tombstoned (rawclaw delete) → delete the row, even
+//     when the source still contains the original session.
 //   - file back on disk → clear any stale only_copy_since (the source reappeared,
 //     mirroring Zoekt restoring a repo from .trash).
 //   - file absent + REPLICA scope → DELETE the row: the scanned tree is the
 //     synced archive clone, whose only file-removal mechanism is the owner's
 //     explicit delete propagating (E5) — so this is still a user delete
 //     acting, one hop removed, never mere local absence.
-//   - file absent + session explicitly tombstoned (rawclaw delete) → really
-//     DELETE the row; in a LOCAL scope an explicit user delete is the ONLY
-//     thing that prunes (D5).
 //   - file absent + foreign origin_machine (another machine's row in a shared
 //     store) → skip untouched: out of THIS scan's scope, not "missing" (D2).
 //   - file absent + this machine's own row → stamp only_copy_since and RETAIN it,
@@ -117,7 +116,7 @@ func ReconcileRetention(con *sql.DB, onDisk, tombstoned map[string]struct{}, now
 // RetentionAction is the decision for one indexed row during a retention pass:
 // what an acting reconcile should do — and, equally, what the read-only orphan
 // probe predicts it WOULD do. One tree, two consumers, so precedence
-// (present → replica → tombstone → foreign → mirror → stamp) can never
+// (tombstone → present → replica → foreign → mirror → stamp) can never
 // silently diverge between them.
 type RetentionAction int
 
@@ -138,14 +137,14 @@ const (
 // purges; it must never let a replica resurrect a session its owner deleted.
 func DecideRetention(present, tombstoned, own, onlyCopySet, mirror, replica bool) RetentionAction {
 	switch {
+	case tombstoned:
+		return ActPrune
 	case present && onlyCopySet:
 		return ActClear
 	case present:
 		return ActNone
 	case replica:
 		return ActPrune // absent from the replica tree: propagated delete (E5)
-	case tombstoned:
-		return ActPrune
 	case !own:
 		return ActNone // foreign-origin — out of this scan's scope (D2)
 	case mirror:
