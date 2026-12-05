@@ -142,8 +142,8 @@ func BenchmarkUnchangedFastPath(b *testing.B) {
 	}
 }
 
-// BenchmarkChangedSessionReplacement benchmarks transactional replacement of a modified session's
-// rows in SQLite (messages delete/insert, sessions row replace, watermark update, vault write).
+// BenchmarkChangedSessionReplacement times formatting and rewriting a two-message
+// transcript, then reindexing it. The initial 20-session index is built before timing.
 func BenchmarkChangedSessionReplacement(b *testing.B) {
 	b.Setenv("HOME", b.TempDir())
 	tmp := b.TempDir()
@@ -184,9 +184,8 @@ func BenchmarkChangedSessionReplacement(b *testing.B) {
 	}
 }
 
-// BenchmarkIncrementalAppend measures tail ingestion after a 10 MB JSONL
-// transcript has already been indexed. BenchmarkChangedSessionReplacement is
-// the corresponding full-file replacement baseline.
+// BenchmarkIncrementalAppend times formatting, appending, and indexing one message
+// after the initial 10,000-message transcript has been indexed.
 func BenchmarkIncrementalAppend(b *testing.B) {
 	b.Setenv("HOME", b.TempDir())
 	tmp := b.TempDir()

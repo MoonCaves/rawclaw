@@ -2,6 +2,16 @@
 
 Source: created here as a catalog of verified upstream material; the linked immutable files own the patterns.
 
+## Hermes source help roster (2026-11-18)
+
+Source: created here as a factual documentation-adaptation record; linked immutable `MoonCaves/rawclaw@2e391b6af9901fb2e260a7552f05b68621437719` files own the facts ([MIT](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/LICENSE)).
+
+- Builtin roster/order: [sources.go26–33](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/sources/sources.go#L26-L33) registers Claude, Codex, Antigravity, Goose, Pi, OpenCode, Hermes; [source.go80–101](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/source.go#L80-L101) preserves insertion order.
+- Hermes identity/default construction: [hermes.go23–36](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes.go#L23-L36) and [hermes.go50–57](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes.go#L50-L57) supply `hermes`, default roots and registration without an opt-in callback.
+- Discovery/default eligibility: [scopes.go40–69](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/scopes/scopes.go#L40-L69) selects registered sources and checks nonnil opt-in callbacks; [goose.go58–87](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/goose/goose.go#L58-L87) supplies the Goose opt-in caveat.
+- Existing surrounding help wording: [cli_options.go174](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/cli/cli_options.go#L174-L174) supplies the unchanged default-search statement and Goose caveat; the adaptation appends the already implemented Hermes ID in builtin order.
+
+This list adaptation documents existing behavior; it adds no discovery/default choice and has no literal full-help donor. Original `1d99790` REJECT remains preserved. Revised commit `594efa09c9f32e432d2deb5efa233df5e13b1319` received normal pre-push gate APPROVE for the exact range `2e391b6af9901fb2e260a7552f05b68621437719..594efa09c9f32e432d2deb5efa233df5e13b1319` (diff `ad04fba1da8a`) and was published as draft PR #171. That receipt covers only the exact range above; every subsequent diff, including this note correction, requires its own normal gate evaluation before push and publication.
 ## POSIX FIFO fixtures for shell-hook tests
 
 The shell-hook tests create a private named pipe with the POSIX utility and mode `0600`, using the same fixture operation as the donor. They compare the observed mode before and after the hook. [Upstream implementation](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/internal/providers/machine0/backend_test.go#L997-L1000) · [MIT license](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/LICENSE)
@@ -59,6 +69,41 @@ The candidate adoption is limited to expanding the default user-data home before
 - License: [MIT](https://github.com/sipeed/picoclaw/blob/bbf6893ca7afad27f1d00a0f5a45982a549c6ed6/LICENSE), Copyright (c) 2026 PicoClaw contributors. Source and license fetched independently on 2026-11-12.
 
 The canonical provenance gate rejected this candidate because workspace resolution did not supply the same user-data-directory role. The donor helper's missing-home and general tilde behavior also differs from RawClaw and is not copied. This source was found after the local correction; it remains a research record rather than the selected attribution. It does not establish native Windows execution or provenance-gate approval.
+
+## Lifetime lock for detached archive autosync
+
+A foreground trigger checks the existing five-minute token, obtains a nonblocking file lock, rechecks the token, and passes the held file to its detached worker. Closing the parent’s copy leaves ownership with the worker until it exits. The existing Git archive transfer lock remains in place.
+
+- Both platform handoffs follow the Daedalus installation lock. Unix passes the open file through Go's extra descriptor list. The receiving worker marks the descriptor close-on-exec before starting Git. Windows opens the lock with no sharing, marks its handle inheritable, and passes it through Go's explicit additional-handle list. [Unix handoff and close-on-exec](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_unix.go#L13-L55) · [Windows handoff](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_windows.go#L18-L34) · [Exclusive Windows open](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lock_windows.go#L11-L26)
+- RawClaw passes exactly one extra Unix descriptor. The hidden worker uses the marker only to prevent propagation to descendants. It makes no authorization or archive decision based on an inherited descriptor. The Windows worker needs no handle identifier. The native process handle list limits inheritance to the named children. [Go process startup](https://github.com/golang/go/blob/9f5405cb10388d27afa4b6c774bca19017a64c3a/src/syscall/exec_windows.go#L441-L490)
+- The nonblocking flock, close-on-error and child ownership after closing the parent's descriptor also appear in Beads. [Acquire](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/storage/dbproxy/util/flock.go#L27-L48) · [Nonblocking flock](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/lockfile/lock_unix.go#L14-L27) · [Transfer test](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/cmd/bd/proxied_local_identity_lifecycle_linux_test.go#L465-L510) · [MIT license](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/LICENSE)
+- The Windows open also appears in [davidmz/owysync](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/internal/localfs/lock_windows.go#L13-L28). [MIT license](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/LICENSE)
+- The existing [archive pull](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/pull.go#L28-L44) checks freshness before and after acquiring ownership. The autosync path keeps its existing [clock and token rules](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/autosync.go#L24-L55).
+- The held/released assertions follow [uvwt/agentdock's process lock test](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/internal/fs/processlock/lock_test.go#L11-L26). [Apache-2.0 license](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/LICENSE)
+
+Daedalus license for the adapted handoff ([upstream MIT](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/LICENSE))
+
+> MIT License
+>
+> Copyright (c) 2026 Aleksandr Tikhonov
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 ## Temporary HOME and XDG fixture isolation
 
@@ -197,6 +242,12 @@ Source: `openclaw/openclaw` at immutable revision `6d7347b2da3f3ea44a85ac6fd7f3c
 Production source and license were fetched and independently checked on 2026-11-06. Full-file SHA256: backend `82c6719a27aa8fddfbfdccfee4071ca0cdf61c783ee6bdfedc04647e05525f78`; helper `abcfe709bc13adb10aa8fce399c339ef8819ec654fabf566ae11a893ec7aca74`; license `9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4`.
 
 The Go port specializes `useResume=true` in a resume-only API and keeps RawClaw's existing argv builder and shell renderer. Only a known Claude source receives the configured fork capability; the ordinary unknown-source fallback does not confer it. CLI changes pass the explicit option and errors through existing selected local and foreign matches, preserving ambiguity, metadata guards, source-filter rejection and archive origin guidance. RawClaw renders a command; this source record does not establish native execution or creation of a new session ID. No OpenClaw package, checkpoint feature, transcript copying or new discovery policy is adopted.
+
+## Reading optional session topics
+
+Netronome [compares the full SQLite error string for each optional table](https://github.com/autobrr/netronome/blob/200757072afce58ca0e0442984cff6860fa4360d/internal/database/user.go#L199-L202) and [returns other database errors](https://github.com/autobrr/netronome/blob/200757072afce58ca0e0442984cff6860fa4360d/internal/database/user.go#L34-L38). RawClaw uses the same comparison with its `topic_segment` table. [Netronome license](https://github.com/autobrr/netronome/blob/200757072afce58ca0e0442984cff6860fa4360d/LICENSE).
+
+Grafana [compares the exact missing-table diagnostic](https://github.com/grafana/grafana/blob/71ceb636f6405679f02c5f57c7fe222c801cad3b/pkg/services/sqlstore/migrator/sqlite_dialect.go#L167-L173) when a SQLite table is optional and propagates other failures. RawClaw uses this distinction for the unqualified `topic_segment` query. Its [pinned Go driver formats the SQLite message with the error description and numeric code](https://github.com/modernc-org/sqlite/blob/b8975b7dcf269f7c09929073c1feb64701066f41/conn.go#L626-L640). SQLite's [view regression](https://github.com/sqlite/sqlite/blob/c2aa8e3875907d84540af7624534e326b26b82ee/test/view.test#L89-L99) shows how a missing source table causes a different diagnostic when the view itself exists. [Grafana license](https://github.com/grafana/grafana/blob/71ceb636f6405679f02c5f57c7fe222c801cad3b/LICENSE) · [Driver license](https://github.com/modernc-org/sqlite/blob/b8975b7dcf269f7c09929073c1feb64701066f41/LICENSE) · [SQLite dedication](https://github.com/sqlite/sqlite/blob/c2aa8e3875907d84540af7624534e326b26b82ee/LICENSE.md).
 
 ## Crush SQLite reader source candidate (2026-11-06)
 
@@ -353,37 +404,16 @@ The correspondence is bounded to exact identity before unique-prefix fallback. M
 - Repository: `golang/go` at immutable revision `3901409b5d0fb7c85a3e6730a59943cc93b2835c` ([BSD-3-Clause](https://github.com/golang/go/blob/3901409b5d0fb7c85a3e6730a59943cc93b2835c/LICENSE)): [`src/database/sql/sql.go` lines 189–207](https://github.com/golang/go/blob/3901409b5d0fb7c85a3e6730a59943cc93b2835c/src/database/sql/sql.go#L189-L207) and [`src/database/sql/sql_test.go` lines 1789–1799](https://github.com/golang/go/blob/3901409b5d0fb7c85a3e6730a59943cc93b2835c/src/database/sql/sql_test.go#L1789-L1799) define `sql.NullString` and verify `Scan(nil)` returns empty `String` (`""`) with `Valid: false`.
 - Same-repo precedent: `MoonCaves/rawclaw` at immutable revision `2e391b6af9901fb2e260a7552f05b68621437719` ([MIT](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/LICENSE)): [`internal/source/hermes/hermes.go` lines 85–98](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes.go#L85-L98) and [lines 166–178](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes.go#L166-L178) scan nullable `parent_session_id` into `sql.NullString`; [`internal/source/hermes/hermes_test.go` lines 18–48](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes_test.go#L18-L48) and [lines 60–114](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes_test.go#L60-L114) declare `cwd TEXT` nullable and assert `Discover`/`lookup`.
 
-## Lifetime lock for detached archive autosync
+## Published session-topic ordering fixture (2026-11-11)
 
-A foreground trigger checks the existing five-minute token, obtains a nonblocking file lock, rechecks the token, and passes the held file to its detached worker. Closing the parent’s copy leaves ownership with the worker until it exits. The existing Git archive transfer lock remains in place.
+- Source: [`MoonCaves/rawclaw`, `internal/agentproto/agentproto_test.go`, lines 1253–1326](https://github.com/MoonCaves/rawclaw/blob/767be51bcca2bdbccf2f63c5e95d3edcff147032/internal/agentproto/agentproto_test.go#L1253-L1326), immutable revision `767be51bcca2bdbccf2f63c5e95d3edcff147032`, [MIT license](https://github.com/MoonCaves/rawclaw/blob/767be51bcca2bdbccf2f63c5e95d3edcff147032/LICENSE).
+- Complete source-file Git blob: `54e8fa50f4a62f9a74c7f815e29a3e18f5a63586`; SHA256: `4bed0721b7b5283d211d04ff7dba8d0fd13095b3ddd11293e56b5c9614ebb23c`. Immutable source bytes were fetched before adoption.
+- Adopt only `TestTopicsSessionFlag`'s published third segment, distinct UUID prefixes, tagged times 3/1/2, ordered topic/ref/summary expectations and repeated-label distinct-ref assertion. Preserve main's existing XDG assignment with its gdu citation, neutral `topic segment(s):` render-header assertion and rendered summary assertion. These retained target differences are not new test semantics.
+- This is bounded same-repository published-source reuse, not external independent prior art or authorization for other local logic. The actual final diff still requires provenance-gate review. This protects the existing session-topic listing contract; it does not replace multi-scope lookup, remove indexing cost, or close issue #103. No runtime code or wording is adopted.
+## Topics session fallback contract tests (published PR114 source)
 
-- Both platform handoffs follow the Daedalus installation lock. Unix passes the open file through Go's extra descriptor list. The receiving worker marks the descriptor close-on-exec before starting Git. Windows opens the lock with no sharing, marks its handle inheritable, and passes it through Go's explicit additional-handle list. [Unix handoff and close-on-exec](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_unix.go#L13-L55) · [Windows handoff](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_windows.go#L18-L34) · [Exclusive Windows open](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lock_windows.go#L11-L26)
-- RawClaw passes exactly one extra Unix descriptor. The hidden worker uses the marker only to prevent propagation to descendants. It makes no authorization or archive decision based on an inherited descriptor. The Windows worker needs no handle identifier. The native process handle list limits inheritance to the named children. [Go process startup](https://github.com/golang/go/blob/9f5405cb10388d27afa4b6c774bca19017a64c3a/src/syscall/exec_windows.go#L441-L490)
-- The nonblocking flock, close-on-error and child ownership after closing the parent's descriptor also appear in Beads. [Acquire](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/storage/dbproxy/util/flock.go#L27-L48) · [Nonblocking flock](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/lockfile/lock_unix.go#L14-L27) · [Transfer test](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/cmd/bd/proxied_local_identity_lifecycle_linux_test.go#L465-L510) · [MIT license](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/LICENSE)
-- The Windows open also appears in [davidmz/owysync](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/internal/localfs/lock_windows.go#L13-L28). [MIT license](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/LICENSE)
-- The existing [archive pull](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/pull.go#L28-L44) checks freshness before and after acquiring ownership. The autosync path keeps its existing [clock and token rules](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/autosync.go#L24-L55).
-- The held/released assertions follow [uvwt/agentdock's process lock test](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/internal/fs/processlock/lock_test.go#L11-L26). [Apache-2.0 license](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/LICENSE)
+- Source: `MoonCaves/rawclaw` at immutable revision `767be51bcca2bdbccf2f63c5e95d3edcff147032`, [`internal/agentproto/topics_session_fallback_contract_test.go`, lines 1–214](https://github.com/MoonCaves/rawclaw/blob/767be51bcca2bdbccf2f63c5e95d3edcff147032/internal/agentproto/topics_session_fallback_contract_test.go#L1-L214).
+- Source Git blob: `318f454b4dff0f9e28877fb5afbd95a1a53adfcc`; complete-file SHA256: `af303d1924d4edc7ce24136200c740f2d52030e608913b4ea9b72a63850d65d3`.
+- License: [MIT, `LICENSE`](https://github.com/MoonCaves/rawclaw/blob/767be51bcca2bdbccf2f63c5e95d3edcff147032/LICENSE); the pinned license bytes match this repository's root `LICENSE`.
 
-Daedalus license for the adapted handoff ([upstream MIT](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/LICENSE))
-
-> MIT License
->
-> Copyright (c) 2026 Aleksandr Tikhonov
->
-> Permission is hereby granted, free of charge, to any person obtaining a copy
-> of this software and associated documentation files (the "Software"), to deal
-> in the Software without restriction, including without limitation the rights
-> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-> copies of the Software, and to permit persons to whom the Software is
-> furnished to do so, subject to the following conditions:
->
-> The above copyright notice and this permission notice shall be included in all
-> copies or substantial portions of the Software.
->
-> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-> SOFTWARE.
+This is a same-repository published-source adoption record, not external prior art. The source covers session-topic fallback when the consolidated store is absent or contains only an unrelated session, rejection outside an explicit unrelated scope, exact lookup from a retained index, and prefix ambiguity across a live catalog session and retained index. The cited commit is PR114's source revision; PR114 targets the stale `fix/lint-go127-export-format-20261104` branch, and this record does not adopt that branch. Any copy is limited to the cited test file. This source record does not establish same-repository eligibility under the provenance gate, which remains OPEN until the gate evaluates the actual diff. The test contract does not fix or measure issue #103's runtime indexing cost.

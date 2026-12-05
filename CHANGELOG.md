@@ -12,9 +12,9 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
-- Searches, reads and outlines skip a background archive sync when an earlier detached sync is still running.
-
+- `topics --session` reports a database error when saved topics cannot be read. A project that has never stored topics still returns an empty result.
 - RawClaw now finds Hermes sessions that have no recorded working directory, including when you look them up by session ID.
+- Include the existing Hermes adapter in the shared `--source` help roster.
 - Use exact ID equality in OpenCode's registered session lookup instead of prefix matching.
 - Preserve JSON escapes in Claude Code and Codex catalog working directories and transcript paths with a native serializer; session-ID/event extraction and Antigravity metadata retain their existing limitations.
 - Corrected consolidated-index warnings that incorrectly promised a per-project fallback during prewarm and cached tag-refresh checks.
@@ -28,6 +28,8 @@ All notable changes to RawClaw are documented in this file.
 - Corrected the roadmap status of the existing `read` and `outline` `--with` options; content-hash refs remain planned.
 - Made topic result headers neutral about ordering and whether the query filtered the returned topics.
 - Clarified `topics --session` help: it lists all session topic segments and ignores the query, `--limit`, and `--include-path`.
+
+- Searches, reads and outlines skip a background archive sync when an earlier detached sync is still running.
 
 ### Changed
 
