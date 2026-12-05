@@ -17,6 +17,7 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/source"
 	"github.com/MoonCaves/rawclaw/internal/source/codex"
 	"github.com/MoonCaves/rawclaw/internal/store"
+	"github.com/MoonCaves/rawclaw/internal/store/storetest"
 	"github.com/MoonCaves/rawclaw/internal/view"
 )
 
@@ -213,6 +214,30 @@ func TestClaudeUnionsOrphanedDBs(t *testing.T) {
 	}
 	if !ms.Valid || ms.Float64 <= 0 {
 		t.Errorf("orphan session not stamped only_copy_since, got %+v", ms)
+	}
+}
+
+// Lifted from MoonCaves/rawclaw internal/scopes/archive_test.go L86-L99
+// and internal/scopes/goose_test.go L47-L79: a retained source cache
+// must never be reconciled or listed under Claude.
+func TestClaudeSkipsHermesCache(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	dbp := containerDBPath("hermes", "/example/project")
+	con, err := store.ConnectRW(dbp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer con.Close()
+	if err := index.EnsureSchema(con, "hermes"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.InsertSession(t, con, storetest.Session{ID: "hermes-session", SourceTool: "hermes"})
+	for _, sc := range Claude() {
+		if sc.DBP == dbp {
+			t.Fatalf("Claude discovery included the Hermes database: %+v", sc)
+		}
 	}
 }
 
