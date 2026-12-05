@@ -182,7 +182,7 @@ func (a *Adapter) discoverDatabase(dbPath string) ([]source.Container, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("Hermes database is not a regular file")
+		return nil, errors.New("database is not a regular file")
 	}
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(1000)", dbPath))
 	if err != nil {
