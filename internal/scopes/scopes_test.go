@@ -14,6 +14,7 @@ import (
 
 	"github.com/MoonCaves/rawclaw/internal/index"
 	"github.com/MoonCaves/rawclaw/internal/model"
+	"github.com/MoonCaves/rawclaw/internal/query"
 	"github.com/MoonCaves/rawclaw/internal/source"
 	"github.com/MoonCaves/rawclaw/internal/source/codex"
 	"github.com/MoonCaves/rawclaw/internal/store"
@@ -332,6 +333,25 @@ func TestCodexUnionsOrphanedDBs_CoveredNotDuplicated(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("live codex cwd db listed %d times, want 1: %+v", count, scs)
+	}
+	for _, pred := range []func(string) bool{
+		query.PathPredicate("/other", ""),
+		query.PathPredicate("", cwd),
+	} {
+		got := All(context.Background(), "codex", true, pred)
+		if len(got) != 0 {
+			t.Errorf("filtered live project returned as orphan: %+v", got)
+		}
+		con, err := store.ConnectRO(dbp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var missing sql.NullFloat64
+		err = con.QueryRow("SELECT only_copy_since FROM sessions WHERE id='livesess'").Scan(&missing)
+		con.Close()
+		if err != nil || missing.Valid {
+			t.Fatalf("filtered live session missing timestamp = %v, error = %v", missing, err)
+		}
 	}
 }
 
