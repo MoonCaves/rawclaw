@@ -28,7 +28,7 @@ func openTestDB(t *testing.T) *sql.DB {
 func addMessage(t *testing.T, con *sql.DB, sid, role, content, iso string, isSub int, parent string) int {
 	t.Helper()
 	storetest.InsertSession(t, con, storetest.Session{ID: sid, IsSubagent: isSub != 0, ParentID: parent})
-	return storetest.InsertMessage(t, con, storetest.Message{SessionID: sid, Role: role, Content: content, ISO: iso})
+	return storetest.InsertMessage(t, con, storetest.Message{SessionID: sid, Role: role, Content: content, ISO: iso, UUID: sid + "-" + iso})
 }
 
 // fakeEmbedder returns a fixed vector per text (looked up by exact text), or nil
@@ -358,9 +358,9 @@ func TestFuseRRF(t *testing.T) {
 		t.Fatalf("merged[0] = %d, want shared %d", merged[0].ID, mShared)
 	}
 
-	// Vector-only row is synthesized: Role empty, Cov 0.
-	if byID[mVecOnly].Role != "" {
-		t.Errorf("vector-only Role = %q, want empty", byID[mVecOnly].Role)
+	// Vector-only row is synthesized: source role, Cov 0.
+	if byID[mVecOnly].Role != "user" {
+		t.Errorf("vector-only Role = %q, want user", byID[mVecOnly].Role)
 	}
 	if byID[mVecOnly].Cov != 0 {
 		t.Errorf("vector-only Cov = %d, want 0", byID[mVecOnly].Cov)
@@ -441,13 +441,8 @@ func TestFuseVectorOnlyCarriesOnlyCopySince(t *testing.T) {
 	if got.OnlyCopySince <= 0 {
 		t.Errorf("vector-only anchor dropped only_copy_since (got %v)", got.OnlyCopySince)
 	}
-	// NOTE: the synthesized vector-only anchor has no UUID (VecKNN does not hydrate
-	// m.uuid). agentproto.Search drops uuid-less anchors BEFORE setting Missing, so
-	// a PURE vector-only hit does not currently surface as a SearchRef at all — the
-	// flag is carried defensively here at the fusion boundary. Making F1 observable
-	// end-to-end additionally requires hydrating m.uuid onto the vector anchor.
-	if got.UUID != "" {
-		t.Errorf("unexpected UUID %q on a synthesized vector-only anchor", got.UUID)
+	if got.UUID != "smissing-2026-06-18T10:00:00Z" {
+		t.Errorf("vector-only UUID = %q", got.UUID)
 	}
 }
 

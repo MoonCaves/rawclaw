@@ -41,12 +41,8 @@ const RRFConstant = 60
 
 // VecHit is one vector-KNN anchor: id, session_id, iso, parent, dist.
 type VecHit struct {
-	ID            int
-	SessionID     string
-	ISO           string
-	Parent        string
-	OnlyCopySince float64 // sessions.only_copy_since (0 when NULL); carried so a vector-only hit on an only-copy session keeps the flag
-	Dist          float64 // cosine similarity (higher = nearer)
+	store.SearchAnchor
+	Dist float64 // cosine similarity (higher = nearer)
 }
 
 // packVec encodes a float vector as little-endian float32 bytes. Stored values
@@ -446,12 +442,8 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 			continue
 		}
 		out = append(out, VecHit{
-			ID:            c.msgID,
-			SessionID:     c.sid,
-			ISO:           a.ISO,
-			Parent:        a.Parent,
-			OnlyCopySince: a.OnlyCopySince, // 0 when NULL (present)
-			Dist:          c.sim,
+			SearchAnchor: a,
+			Dist:         c.sim,
 		})
 		if len(out) >= k {
 			break
@@ -479,17 +471,11 @@ func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, f sto
 	for rank, v := range vhits {
 		score[v.ID] += 1.0 / float64(RRFConstant+rank+1)
 		if _, ok := rowmap[v.ID]; !ok {
-			// Vector-only synthesized anchor (Role empty, Snip empty, Cov 0).
-			// Carry only_copy_since so an only-copy session matched only by
-			// vector still surfaces the flag (a keyword-also-hit keeps its own
-			// Anchor, which already carries it — that branch is untouched).
 			rowmap[v.ID] = retrieve.Anchor{
-				ID:            v.ID,
-				SessionID:     v.SessionID,
-				ISO:           v.ISO,
-				Parent:        v.Parent,
+				ID: v.ID, UUID: v.UUID, SessionID: v.SessionID, Project: v.Project,
+				ISO: v.ISO, Role: v.Role, Parent: v.Parent, IsSubagent: v.IsSubagent,
 				OnlyCopySince: v.OnlyCopySince,
-				Cov:           0,
+				Snip:          parse.Disp(v.Content, false, 200),
 			}
 		}
 	}
