@@ -34,7 +34,12 @@ func TestObsoleteContainerSchemaRollsBackOnUnreadablePayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("UPDATE meta SET value='0' WHERE key='schema_version'"); err != nil {
+	// This cache predates the trigram completion marker. Abort a second
+	// fill so the test catches a reset of the already published search index.
+	if _, err := db.Exec(`UPDATE meta SET value='0' WHERE key='schema_version';
+        DELETE FROM meta WHERE key IN ('trigram_backfill_at','trigram_backfill_done','exact_backfill_done');
+        CREATE TRIGGER detect_refill BEFORE INSERT ON meta WHEN NEW.key='trigram_backfill_at'
+        BEGIN SELECT RAISE(ABORT,'unexpected second fill'); END;`); err != nil {
 		t.Fatal(err)
 	}
 	failed := errors.New("unavailable payload")
@@ -66,5 +71,8 @@ func TestObsoleteContainerSchemaRollsBackOnUnreadablePayload(t *testing.T) {
 	}
 	if reads != len(sessions) {
 		t.Fatalf("read %d payloads during retry, want %d", reads, len(sessions))
+	}
+	if err := db.QueryRow("SELECT count(*) FROM messages_fts_trigram WHERE messages_fts_trigram MATCH 'irs'").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("substring matches after migration: %d, %v", count, err)
 	}
 }
