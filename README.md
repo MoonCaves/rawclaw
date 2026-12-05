@@ -204,6 +204,8 @@ The remote argument accepts a shorthand: `you/rawclaw-transcripts` (or a bare `y
 - **Most private:** a bare repo over SSH on a box you control — `git init --bare ~/archive.git` on your own server, then `rawclaw archive init ssh://you@host/~/archive.git` (or `host:archive.git`). Transcripts never leave your network and there's nothing to encrypt.
 - **Convenient:** a private GitHub / GitLab / Gitea repo. Transcripts are stored **unencrypted** in the repo, so it must stay private.
 
+After `rawclaw archive pull` refreshes the clone, it also refreshes the receiver's search indexes. If a local index is busy or unavailable, rerun `rawclaw archive pull` when it is available. A throttled pull that skips the transfer also skips indexing.
+
 **Adding a second machine** is the same command — `rawclaw archive init <same-remote>` clones what the first machine already pushed, so its sessions are searchable immediately. Give machines that share a hostname a distinct `--name`.
 
 Each machine gets a top-level directory in the repo (`<machine>/<source>/...`), so pushes from different machines never conflict on content; concurrent pushes are resolved with a bounded pull-rebase-and-retry. A second push moves only changed files. The local clone lives in the state dir and is a rebuildable cache — deleting it just forces a re-clone (`archive pull` rebuilds everything); a clone left broken by a kill at any point (mid-clone, mid-rebase, even a stale git lock after a power loss) is detected and rebuilt automatically on the next push or pull. Rebuilds are evidence-gated: if the broken clone still holds commits that never reached the remote, rawclaw refuses to wipe it and tells you how to recover them instead.
