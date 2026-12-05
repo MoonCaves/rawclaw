@@ -140,6 +140,7 @@ func TestFirstCWD(t *testing.T) {
 // A Claude attachment can exceed the old 16 MiB Scanner token limit. Both
 // that record and a valid final record without a newline can carry cwd.
 func TestFirstCWDLongRecord(t *testing.T) {
+	// policy: measured 17 MiB reproduces the old 16 MiB scanner cutoff.
 	padding := strings.Repeat("x", 17<<20)
 	for _, tc := range []struct{ name, data, want string }{
 		{"later", `{"attachment":"` + padding + `"}` + "\n" + `{"cwd":"/later"}`, "/later"},

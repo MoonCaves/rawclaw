@@ -562,9 +562,10 @@ func firstCWD(jsonlPath string) string {
 			}
 		}
 		if readErr != nil {
-			return ""
+			break
 		}
 	}
+	return ""
 }
 
 // firstTopLevelJSONL returns the first (sorted) top-level *.jsonl in tdir, or
