@@ -63,7 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_file_index_session ON file_index(session_id);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `
 
-// // FTSSQL is the unified FTS5 virtual table + sync triggers (porter + unicode61).
+// FTSSQL creates the Porter word index and any missing sync triggers.
 const FTSSQL = `
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(content, tokenize='porter unicode61');
 CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
@@ -93,7 +93,7 @@ END;
 // because that is what a session-search tool with a large user base runs in
 // production. Tuning it is something to do once there is evidence it is needed.
 //
-// Unlike the word DDL above, every object here is IF NOT EXISTS: these arrive at
+// Every object here is IF NOT EXISTS: these arrive at
 // an already-populated db through an additive migration
 // (index.migrateTrigramIndex) as well as through a rebuild, so the DDL has to be
 // safe to re-run against a db that already has some of it.
