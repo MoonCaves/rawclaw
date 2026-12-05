@@ -229,18 +229,22 @@ func (a *Adapter) sessionRoots() []string {
 
 // DiscoverRoots enumerates Goose sessions under the given directory roots.
 func (a *Adapter) DiscoverRoots(roots []string) ([]source.Container, error) {
-	return discoverRoots(roots, nil)
+	if len(roots) == 0 {
+		return nil, nil
+	}
+	var failures []*fs.PathError
+	return discoverRoots(roots, &failures, false)
 }
 
 // DiscoverCatalog implements source.CatalogDiscoverer for live searches.
 // It uses the same optional roots and database selection as Discover.
 func (a *Adapter) DiscoverCatalog() ([]source.Container, []*fs.PathError) {
 	var failures []*fs.PathError
-	containers, _ := discoverRoots(a.sessionRoots(), &failures)
+	containers, _ := discoverRoots(a.sessionRoots(), &failures, true)
 	return containers, failures
 }
 
-func discoverRoots(roots []string, failures *[]*fs.PathError) ([]source.Container, error) {
+func discoverRoots(roots []string, failures *[]*fs.PathError, collect bool) ([]source.Container, error) {
 	var out []source.Container
 	seenPaths := make(map[string]bool)
 
@@ -254,8 +258,8 @@ func discoverRoots(roots []string, failures *[]*fs.PathError) ([]source.Containe
 
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 			if walkErr != nil {
-				if failures != nil {
-					*failures = append(*failures, &fs.PathError{Op: "walk", Path: path, Err: walkErr})
+				*failures = append(*failures, &fs.PathError{Op: "walk", Path: path, Err: walkErr})
+				if collect {
 					return nil
 				}
 				return walkErr
@@ -280,8 +284,8 @@ func discoverRoots(roots []string, failures *[]*fs.PathError) ([]source.Containe
 
 			containers, err := discoverDatabaseContainers(cleanPath)
 			if err != nil {
-				if failures != nil {
-					*failures = append(*failures, &fs.PathError{Op: "discover", Path: cleanPath, Err: err})
+				*failures = append(*failures, &fs.PathError{Op: "discover", Path: cleanPath, Err: err})
+				if collect {
 					return nil
 				}
 				return fmt.Errorf("read database %s: %w", cleanPath, err)
