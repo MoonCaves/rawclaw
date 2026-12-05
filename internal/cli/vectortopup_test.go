@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoonCaves/rawclaw/internal/index"
 	"github.com/MoonCaves/rawclaw/internal/semantic"
 )
 
@@ -83,6 +84,44 @@ func TestVectorTopup_TriggersOnIndexEnsure(t *testing.T) {
 
 	if *calls != 1 {
 		t.Errorf("spawns after index ensure = %d, want 1", *calls)
+	}
+}
+
+func TestVectorTopup_ExplicitRebuild(t *testing.T) {
+	root := newCfgRoot(t)
+	t.Setenv("RAWCLAW_EMBED_ENDPOINT", "http://localhost:11434/api/embeddings")
+	calls, _ := countVectorTopupSpawns(t)
+	// Short text exercises indexing without an embedding request.
+	file := writeSession(t, root, "project", "test", 1)
+	dir := filepath.Dir(file)
+	_, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "--reindex-vectors", "--this-project", "--dir", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *calls != 0 {
+		t.Errorf("spawns during explicit rebuild = %d, want 0", *calls)
+	}
+	_, err = runCmd(t, NewRootCmd(BuildInfo{}), "", "--dir", dir, "hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *calls != 1 {
+		t.Errorf("spawns after following search = %d, want 1", *calls)
+	}
+}
+
+func TestVectorTopup_RebuildErrorRestoresScheduling(t *testing.T) {
+	newCfgRoot(t)
+	t.Setenv("RAWCLAW_EMBED_ENDPOINT", "http://localhost:11434/api/embeddings")
+	if err := os.MkdirAll(index.ConsolidatedPath(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "--reindex-vectors")
+	if err == nil {
+		t.Fatal("expected rebuild failure")
+	}
+	if semantic.IsNoVector() {
+		t.Fatal("top-up still suppressed after failed rebuild")
 	}
 }
 

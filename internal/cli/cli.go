@@ -477,6 +477,9 @@ func runRoot(cmd *cobra.Command, o *Options, args []string) error {
 	}
 
 	if o.ReindexVectors {
+		// Scope resolution would otherwise schedule the same work in a detached child.
+		defer semantic.SetNoVector(semantic.IsNoVector())
+		semantic.SetNoVector(true)
 		return runReindexVectors(ctx, out, o)
 	}
 
