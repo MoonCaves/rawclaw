@@ -274,11 +274,7 @@ func MatchTopics(con *sql.DB, query string, limit int, projects []string, direct
 		return nil, nil
 	}
 	match := strings.Join(terms, " OR ")
-	where, args := ftsWhere("topic_fts", match, Filter{
-		IncludeSubagents: true,
-		Projects:         projects,
-		CWDs:             directories,
-	})
+	where, args := appendProjectFilters([]string{"topic_fts MATCH ?"}, []any{match}, projects, directories)
 	args = append(args, limit)
 	rows, err := con.Query(`
 SELECT m.id, ts.session_id, ts.topic, COALESCE(s.project,'')
