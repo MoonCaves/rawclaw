@@ -13,13 +13,13 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
-- A working-directory search now refreshes matching Claude folders after a workspace rename, including directories outside Git.
-
 - Repeated searches reuse a Claude child transcript’s recorded working directory when the file is unchanged.
 
 - A cached Claude child refreshes its workspace after the parent transcript moves projects.
 
 - An explicit vector rebuild embeds in the foreground without starting a second worker for the same store.
+
+- A working-directory search now refreshes matching Claude folders after a workspace rename, including directories outside Git.
 
 - Browsing with a source and `--this-project` checks each recorded working directory before applying the limit, including when unrelated projects share a name.
 
