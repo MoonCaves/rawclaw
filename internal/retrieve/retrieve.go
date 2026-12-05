@@ -75,16 +75,16 @@ type AllHit struct {
 // layer expands into a bookend window. Carries (id, session_id, role, iso,
 // parent, snip, cov) plus the fields the view/discovery layers attach downstream.
 type Anchor struct {
-	ScoreInputs *ExplainInputs // immutable query inputs, shared by messages of one fetch
-	IsSubagent  bool
-	ID          int
-	SessionID   string
-	UUID        string // source message uuid — the stable external read-ref handle
-	Role        string // empty for a vector-only synthesized anchor
-	ISO         string
-	Parent      string
-	Snip        string
-	Cov         int
+	Expl       *ScoreExplain // scoring detail requested for this message
+	IsSubagent bool
+	ID         int
+	SessionID  string
+	UUID       string // source message uuid — the stable external read-ref handle
+	Role       string // empty for a vector-only synthesized anchor
+	ISO        string
+	Parent     string
+	Snip       string
+	Cov        int
 
 	// OnlyCopySince is the session's only_copy_since watermark: >0 when the backing
 	// source file was deleted by the CLI but the row is retained (RawClaw is now the only copy).
@@ -366,19 +366,6 @@ func (in ExplainInputs) explainAt(rank, cov int, routine bool) ScoreExplain {
 	default:
 		e.BM25Rank = -1
 	}
-	return e
-}
-
-// ExplainSelected renders the stored ranking inputs of an already selected anchor.
-func (a Anchor) ExplainSelected(position int) ScoreExplain {
-	if a.ScoreInputs == nil {
-		return ScoreExplain{}
-	}
-	e := a.ScoreInputs.explainAt(a.Rank, a.Cov, a.Routine)
-	if a.ScoreInputs.Fused {
-		e.SetFusion(a.Fused)
-	}
-	e.Final = position
 	return e
 }
 
@@ -887,10 +874,7 @@ func MatchAnchors(con *sql.DB, q string, fetch int, p SearchParams) []Anchor {
 
 	routines, _ := store.RoutineSet(con)
 	lterms := lowerSet(terms)
-	var scoreInputs *ExplainInputs
-	if p.Explain {
-		scoreInputs = &ExplainInputs{Terms: lterms, Multi: multi, Sort: p.Sort, Fused: anchorScores != nil}
-	}
+	in := ExplainInputs{Terms: lterms, Multi: multi, Sort: p.Sort, Fused: anchorScores != nil}
 	out := []Anchor{}
 	for _, a := range anchors {
 		disp, ok := resolveSnippet(a.Snippet, a.Content, terms, p.IncludeTools)
@@ -904,9 +888,17 @@ func MatchAnchors(con *sql.DB, q string, fetch int, p SearchParams) []Anchor {
 		if anchorScores != nil {
 			fused = anchorScores[a.ID]
 		}
+		var explanation *ScoreExplain
+		if p.Explain {
+			score := in.explainAt(len(out), cov, routines[a.SessionID])
+			if in.Fused {
+				score.SetFusion(fused)
+			}
+			explanation = &score
+		}
 		out = append(out, Anchor{
 			IsSubagent:    a.IsSubagent,
-			ScoreInputs:   scoreInputs,
+			Expl:          explanation,
 			ID:            a.ID,
 			SessionID:     a.SessionID,
 			UUID:          a.UUID,

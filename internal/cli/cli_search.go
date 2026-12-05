@@ -548,7 +548,10 @@ func runDebugSearch(w io.Writer, o *Options, picked []retrieve.Anchor) error {
 			IsSubagent: row.IsSubagent, Parent: row.Parent,
 			Snippet: row.Snip, Routine: row.Routine,
 		})
-		explains[i] = row.ExplainSelected(i)
+		if row.Expl != nil {
+			explains[i] = *row.Expl
+			explains[i].Final = i
+		}
 	}
 
 	if o.JSON {

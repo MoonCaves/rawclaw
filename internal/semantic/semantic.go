@@ -505,10 +505,8 @@ func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, inclu
 	for _, id := range ids {
 		r := rowmap[id]
 		r.Fused = score[id]
-		if r.ScoreInputs != nil {
-			inputs := *r.ScoreInputs
-			inputs.Fused = true
-			r.ScoreInputs = &inputs
+		if r.Expl != nil {
+			r.Expl.SetFusion(r.Fused)
 		}
 		merged = append(merged, r)
 	}
