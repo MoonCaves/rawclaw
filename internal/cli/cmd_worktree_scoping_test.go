@@ -20,31 +20,13 @@ func TestThisProject_GitWorktreeScoping(t *testing.T) {
 
 	// 1. Setup primary git repo
 	mainRepo := t.TempDir()
-	gitDir := filepath.Join(mainRepo, ".git")
-	wtMeta1 := filepath.Join(gitDir, "worktrees", "wt-1")
-	wtMeta2 := filepath.Join(gitDir, "worktrees", "wt-2")
-	if err := os.MkdirAll(wtMeta1, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(wtMeta2, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(wtMeta1, "commondir"), []byte("../..\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(wtMeta2, "commondir"), []byte("../..\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	runGit(t, mainRepo, "init", "--quiet")
+	runGit(t, mainRepo, "commit", "--allow-empty", "-m", "worktree fixture")
 
-	// 2. Setup worktree directories
-	wtDir1 := t.TempDir()
-	if err := os.WriteFile(filepath.Join(wtDir1, ".git"), []byte("gitdir: "+wtMeta1+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	wtDir2 := t.TempDir()
-	if err := os.WriteFile(filepath.Join(wtDir2, ".git"), []byte("gitdir: "+wtMeta2+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	// 2. Set up two detached worktrees for the same commit.
+	wtDir1, wtDir2 := t.TempDir(), t.TempDir()
+	runGit(t, mainRepo, "worktree", "add", "--detach", wtDir1)
+	runGit(t, mainRepo, "worktree", "add", "--detach", wtDir2)
 
 	// 3. Write session in main repo
 	mainProjectDir := "-" + strings.ReplaceAll(strings.TrimPrefix(mainRepo, "/"), "/", "-")

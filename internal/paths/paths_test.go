@@ -2,6 +2,7 @@ package paths
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -838,9 +839,33 @@ func TestResolveSession_CatalogFallbacks(t *testing.T) {
 	})
 }
 
+func initGitRepo(t *testing.T, dir string) {
+	t.Helper()
+	if out, err := exec.Command("git", "init", "--quiet", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+}
+
+func TestGitCommonRootIgnoresEmptyMarker(t *testing.T) {
+	root := t.TempDir()
+	child := filepath.Join(root, "sub")
+	if err := os.MkdirAll(filepath.Join(child, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A test's temporary tree can itself be below a real checkout.
+	if got, want := GitCommonRoot(child), GitCommonRoot(root); got != want {
+		t.Fatalf("empty marker changed root from %q to %q", want, got)
+	}
+	initGitRepo(t, root)
+	if got := GitCommonRoot(child); got != Realpath(root) {
+		t.Fatalf("root below empty marker = %q, want %q", got, Realpath(root))
+	}
+}
+
 func TestGitCommonRoot(t *testing.T) {
 	tmp := t.TempDir()
 	mainRepo := filepath.Join(tmp, "main-repo")
+	initGitRepo(t, mainRepo)
 	_ = os.MkdirAll(filepath.Join(mainRepo, ".git", "worktrees", "wt-1"), 0o755)
 
 	// Standard git repository
@@ -907,10 +932,7 @@ func TestFindTranscriptDir_WorktreeFallback(t *testing.T) {
 func TestGitRoot(t *testing.T) {
 	t.Run("regular git repository", func(t *testing.T) {
 		tmp := t.TempDir()
-		gitDir := filepath.Join(tmp, ".git")
-		if err := os.Mkdir(gitDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		initGitRepo(t, tmp)
 		sub := filepath.Join(tmp, "src", "pkg")
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			t.Fatal(err)

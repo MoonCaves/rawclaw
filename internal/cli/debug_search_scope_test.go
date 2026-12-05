@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -19,9 +18,7 @@ func TestDebugSearchMatchesOrdinarySelectionAcrossHermesMessages(t *testing.T) {
 	t.Setenv("HERMES_HOME", hermesRoot)
 	project, outside := t.TempDir(), t.TempDir()
 	for _, root := range []string{project, outside} {
-		if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		runGit(t, root, "init", "--quiet")
 	}
 	db := hermesCoverageDB(t, hermesRoot)
 	defer db.Close()
