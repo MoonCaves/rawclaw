@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
-	"slices"
 	"sort"
 
 	"github.com/MoonCaves/rawclaw/internal/index"
@@ -229,7 +228,7 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 	for _, sr := range scopeRows {
 		keep[sr.Project] = true
 	}
-	if includePath != "" || excludePath != "" {
+	if projectDir == "" && (includePath != "" || excludePath != "") {
 		directories = make([]string, 0, len(scopeRows))
 		pred := query.PathPredicate(includePath, excludePath)
 		matching := map[string]bool{}
@@ -249,13 +248,14 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 		targetDir := paths.Realpath(paths.ExpandHome(projectDir))
 		match := scopes.ProjectDirPredicate(targetDir)
 		dirMatching := map[string]bool{}
-		matchingCWDs := map[string]bool{}
+		pathMatches := query.PathPredicate(includePath, excludePath)
 		allowedDirectories := make([]string, 0, len(scopeRows))
 		for _, sr := range scopeRows {
 			if match(sr.CWD) {
 				dirMatching[sr.Project] = true
-				matchingCWDs[sr.CWD] = true
-				allowedDirectories = append(allowedDirectories, sr.CWD)
+				if pathMatches(sr.CWD) {
+					allowedDirectories = append(allowedDirectories, sr.CWD)
+				}
 			}
 		}
 		if len(dirMatching) == 0 {
@@ -265,11 +265,7 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 				dirMatching[project] = true
 			}
 		}
-		if directories == nil {
-			directories = allowedDirectories
-		} else {
-			directories = slices.DeleteFunc(directories, func(cwd string) bool { return !matchingCWDs[cwd] })
-		}
+		directories = allowedDirectories
 		for k := range keep {
 			if !dirMatching[k] {
 				keep[k] = false

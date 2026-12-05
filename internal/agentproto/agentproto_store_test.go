@@ -458,8 +458,12 @@ func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	root := t.TempDir()
-	for _, name := range []string{"left", "right"} {
-		cwd := filepath.Join(root, name, "shared")
+	for _, fixture := range []struct{ name, cwd string }{
+		{"left", filepath.Join(root, "left", "shared")},
+		{"right", filepath.Join(root, "right", "shared")},
+		{"outside", filepath.Join(root, "outside")},
+	} {
+		name, cwd := fixture.name, fixture.cwd
 		tdir := t.TempDir()
 		storeSession(t, tdir, name, cwd, 2, "saffron compass")
 		dbp, _, _, err := index.EnsureIndexed(tdir, false)
@@ -493,9 +497,14 @@ func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 			t.Fatalf("topics for %s: %+v, %v", name, result.Hits, err)
 		}
 	}
-	env := Search("saffron", nil, SearchOpts{ProjectDir: filepath.Join(root, "left", "shared"),
-		IncludePath: "right", Limit: 1, ScopeFallback: noFallback}, nil)
-	if len(env.Results) != 0 {
-		t.Fatalf("disjoint project and path filters returned %+v", env.Results)
+	for _, include := range []string{"right", "outside"} {
+		env := Search("saffron", nil, SearchOpts{ProjectDir: filepath.Join(root, "left", "shared"),
+			IncludePath: include, Limit: 1, ScopeFallback: noFallback}, nil)
+		if env.Store != StoreConsolidated {
+			t.Fatalf("disjoint path %q selected %s", include, env.Store)
+		}
+		if len(env.Results) != 0 {
+			t.Fatalf("disjoint path %q returned %+v", include, env.Results)
+		}
 	}
 }
