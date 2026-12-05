@@ -575,7 +575,7 @@ func runDebugSearch(w io.Writer, o *Options, picked []retrieve.Anchor) error {
 		})
 		if row.Expl != nil {
 			explains[i] = *row.Expl
-			explains[i].Final = i
+			explains[i].SetPosition(i, row.Routine)
 		}
 	}
 

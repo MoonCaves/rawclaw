@@ -325,7 +325,7 @@ func TestFuseRRF(t *testing.T) {
 		{ID: mShared, SessionID: "s1", Role: "user", ISO: "2026-06-18T10:00:00Z", Snip: "shared", Cov: 1},
 	}
 
-	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, store.Filter{})
+	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, retrieve.SearchParams{})
 
 	// The shared id appears once, carrying BOTH RRF contributions → highest fused.
 	byID := map[int]retrieve.Anchor{}
@@ -377,7 +377,7 @@ func TestFuseRRF(t *testing.T) {
 func TestFuseKeywordOnly(t *testing.T) {
 	con := openTestDB(t)
 	kwRows := []retrieve.Anchor{{ID: 1, Snip: "a"}, {ID: 2, Snip: "b"}}
-	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, store.Filter{})
+	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, retrieve.SearchParams{})
 	if len(merged) != 2 {
 		t.Fatalf("merged = %d, want 2", len(merged))
 	}
@@ -392,7 +392,7 @@ func TestFuseEmptyVectorPath(t *testing.T) {
 		{ID: 1, Snip: "a"},
 		{ID: 2, Snip: "b"},
 	}
-	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, store.Filter{})
+	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, retrieve.SearchParams{})
 	if len(merged) != 2 {
 		t.Fatalf("merged = %d, want 2 (keyword-only when no vectors)", len(merged))
 	}
@@ -421,7 +421,7 @@ func TestFuseVectorOnlyCarriesOnlyCopySince(t *testing.T) {
 	}
 
 	// No keyword anchors → this id is a PURE vector-only hit.
-	merged := Fuse(con, nil, []float64{1, 0, 0}, 5, store.Filter{})
+	merged := Fuse(con, nil, []float64{1, 0, 0}, 5, retrieve.SearchParams{})
 
 	var got *retrieve.Anchor
 	for i := range merged {

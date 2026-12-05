@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MoonCaves/rawclaw/internal/agentproto"
+	"github.com/MoonCaves/rawclaw/internal/retrieve"
 )
 
 func TestVectorOnlySearchReturnsReadableScopedMessage(t *testing.T) {
@@ -85,6 +86,16 @@ func TestVectorOnlySearchReturnsReadableScopedMessage(t *testing.T) {
 		if hits := search(flags...); len(hits) != 0 {
 			t.Errorf("flags %v returned %+v", flags, hits)
 		}
+	}
+	var debug []struct {
+		SessionID string                `json:"session_id"`
+		Score     retrieve.ScoreExplain `json:"score"`
+	}
+	if err := json.Unmarshal([]byte(run(query, "--vector", "--debug-search", "--json", "--limit", "1")), &debug); err != nil {
+		t.Fatal(err)
+	}
+	if len(debug) != 1 || debug[0].SessionID != sid || debug[0].Score.Method != retrieve.MethodRRF || debug[0].Score.Value != 1.0/61 || debug[0].Score.BM25Rank != -1 || debug[0].Score.Tier != "normal" {
+		t.Fatalf("semantic score breakdown = %+v", debug)
 	}
 	var mixed agentproto.SearchEnvelope
 	if err := json.Unmarshal([]byte(run(`"copper kettle" compass`, "--vector", "--json")), &mixed); err != nil {
