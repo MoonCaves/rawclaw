@@ -222,6 +222,17 @@ func TestMakeSnippet(t *testing.T) {
 }
 
 func TestBooleanToFTS5(t *testing.T) {
+	for _, raw := range []string{"red AND blue", "red OR blue", `"red OR blue" AND "gold AND black"`} {
+		if _, used := BooleanToFTS5(raw); !used {
+			t.Errorf("%q must retain its binary operator", raw)
+		}
+	}
+	for _, raw := range []string{`"red OR blue"`, `"red AND blue"`, `"red NOT blue"`, `"a && b"`, `"a || b"`} {
+		if _, used := BooleanToFTS5(raw); used {
+			t.Errorf("%q is a single literal phrase", raw)
+		}
+	}
+
 	t.Run("plain matches sanitize and no operators", func(t *testing.T) {
 		plain := "api_key rotation"
 		expr, used := BooleanToFTS5(plain)
@@ -419,4 +430,20 @@ func containsAll(s string, subs ...string) bool {
 		}
 	}
 	return true
+}
+
+func TestSemanticText(t *testing.T) {
+	for _, tc := range []struct{ query, text, phrase string }{
+		{"nautical navigation", "nautical navigation", ""},
+		{`"brass compass"`, "", ""},
+		{`the "brass compass"`, "", ""},
+		{"compass*", "", ""},
+		{`"kettle" compass`, "kettle compass", `"kettle"`},
+		{`"AND" compass "foo*bar"`, "AND compass foo*bar", `"AND" AND "foo*bar"`},
+	} {
+		text, phrase := SemanticText(tc.query)
+		if text != tc.text || phrase != tc.phrase {
+			t.Errorf("%q: got %q and %q, want %q and %q", tc.query, text, phrase, tc.text, tc.phrase)
+		}
+	}
 }

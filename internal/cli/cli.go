@@ -477,6 +477,10 @@ func runRoot(cmd *cobra.Command, o *Options, args []string) error {
 	}
 
 	if o.ReindexVectors {
+		// Lifted from ankane/searchkick lib/searchkick.rb L224-L245 @5d98e4867b3cf5fa5fe876454fb25496e4ef9719 (scoped callback override).
+		// rawclaw: defer restores top-up scheduling after the explicit rebuild returns.
+		defer semantic.SetNoVector(semantic.IsNoVector())
+		semantic.SetNoVector(true)
 		return runReindexVectors(ctx, out, o)
 	}
 

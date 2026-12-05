@@ -405,11 +405,17 @@ func updateContainers(con *sql.DB, scan source.Discovery, msgs MessagesFunc, sou
 			continue // user-deleted session: honor across reindex
 		}
 		if prev, found := cur[rp]; found && !reindex {
-			if absDiff(prev.mtime, mtime) < 0.001 && prev.size == size && prev.fp == fp {
-				continue
+			changed, err := containerWorkspaceChanged(con, c)
+			if err != nil {
+				return err
 			}
-			if appendTailIfPossible(con, c, sourceID, rawPath, rp, origin, prev, mtime, size) {
-				continue
+			if !changed {
+				if absDiff(prev.mtime, mtime) < 0.001 && prev.size == size && prev.fp == fp {
+					continue
+				}
+				if appendTailIfPossible(con, c, sourceID, rawPath, rp, origin, prev, mtime, size) {
+					continue
+				}
 			}
 		}
 
@@ -489,6 +495,20 @@ func repairContainerFTS(con *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// A recorded directory change requires rewriting the session and its vault
+// metadata even when the underlying transcript bytes are unchanged.
+func containerWorkspaceChanged(con *sql.DB, c source.Container) (bool, error) {
+	if c.CWD == "" {
+		return false, nil
+	}
+	var stored sql.NullString
+	err := con.QueryRow("SELECT cwd FROM sessions WHERE id=?", c.ID).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return stored.String != c.CWD, err
 }
 
 type reindexContainerParams struct {

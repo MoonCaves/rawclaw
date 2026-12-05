@@ -30,13 +30,30 @@ const sentinel = "\x00"
 
 // Precompiled patterns used across the query transforms.
 var (
-	reQuotedNonEmpty = regexp.MustCompile(`"([^"]+)"`)     // phrase with non-empty body
-	reQuotedAny      = regexp.MustCompile(`"[^"]*"`)       // any quoted run (may be empty)
-	reWhitespace     = regexp.MustCompile(`\s+`)           // snippet whitespace collapse
-	reBoolAnd        = regexp.MustCompile(`\s*&&\s*`)      // && operator
-	reBoolOr         = regexp.MustCompile(`\s*\|\|\s*`)    // || operator
-	reInfixNot       = regexp.MustCompile(`\S\s+NOT\s+\S`) // an infix, uppercase NOT (FTS5 only treats uppercase as the operator; excludes a leading/trailing-only NOT)
+	reQuotedNonEmpty = regexp.MustCompile(`"([^"]+)"`)                // phrase with non-empty body
+	reQuotedAny      = regexp.MustCompile(`"[^"]*"`)                  // any quoted run (may be empty)
+	reWhitespace     = regexp.MustCompile(`\s+`)                      // snippet whitespace collapse
+	reBoolAnd        = regexp.MustCompile(`\s*&&\s*`)                 // && operator
+	reBoolOr         = regexp.MustCompile(`\s*\|\|\s*`)               // || operator
+	reInfixBoolean   = regexp.MustCompile(`\S\s+(?:AND|OR|NOT)\s+\S`) // FTS5 binary operators require an operand on either side.
 )
+
+// SemanticText returns the text to embed and any quoted phrases that must match.
+// An empty text requests lexical search for a prefix or fully quoted expression.
+func SemanticText(q string) (text, required string) {
+	unquoted := reQuotedAny.ReplaceAllString(q, " ")
+	if strings.Contains(unquoted, "*") {
+		return "", ""
+	}
+	if !strings.Contains(q, `"`) {
+		return q, ""
+	}
+	if StripStopwords(unquoted) == "" {
+		return "", ""
+	}
+	phrases := reQuotedNonEmpty.FindAllString(q, -1)
+	return strings.ReplaceAll(q, `"`, ""), strings.Join(phrases, " AND ")
+}
 
 // ParseTerms splits a query into lowercased phrases (quoted) + bare terms,
 // dropping AND/OR/NOT boolean keywords and trailing '*' wildcards.
@@ -244,14 +261,14 @@ func HasSearchableToken(q string) bool {
 // is EXACTLY SanitizeFTS5Query(raw) and usedOperators is false (plain queries
 // stay byte-identical).
 func BooleanToFTS5(raw string) (fts5Expr string, usedOperators bool) {
-	if !hasBoolOps(raw) {
+	// Protect quoted operands before recognizing or translating boolean operators.
+	s := reQuotedAny.ReplaceAllString(raw, sentinel)
+	if !hasBoolOps(s) {
 		// No boolean operators → plain path, byte-identical to sanitize.
 		return SanitizeFTS5Query(raw), false
 	}
 
-	// Protect quoted phrases so operators inside them aren't mangled.
 	phrases := reQuotedAny.FindAllString(raw, -1)
-	s := reQuotedAny.ReplaceAllString(raw, sentinel)
 
 	// Translate operators on the non-phrase remainder.
 	s = reBoolAnd.ReplaceAllString(s, " AND ")
@@ -396,11 +413,7 @@ func hasBoolOps(s string) bool {
 	if strings.Contains(s, "&&") || strings.Contains(s, "||") {
 		return true
 	}
-	// A spelled-out infix NOT ("deploy NOT staging") is exclusion, documented in
-	// the search skill. Recognize it here so it routes through the boolean path
-	// (a raw FTS5 expr) BEFORE StripStopwords — which would otherwise drop "not"
-	// as a stopword and silently no-op the exclusion.
-	if reInfixNot.MatchString(s) {
+	if reInfixBoolean.MatchString(s) {
 		return true
 	}
 	for i := 0; i < len(s); i++ {
