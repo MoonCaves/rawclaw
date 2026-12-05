@@ -21,10 +21,10 @@ func TestPrimeScripts_RenderedBytesMatchBaseline(t *testing.T) {
 		tmpl string
 		want string
 	}{
-		// policy: 2026-11-11 measured rendered bytes; see docs/design/hook-catalog-private-serializer.md
-		{name: "claude", tmpl: rawclawPrimeScript, want: "ffda573d45b4c245865790757f640828539f3472450d15211537b17230459daf"},
-		// policy: 2026-11-11 measured rendered bytes; see docs/design/hook-catalog-private-serializer.md
-		{name: "codex", tmpl: rawclawCodexPrimeScript, want: "27ca0820315f4e2b4c7de875aad8c2da154b384f090e5a284bf150017211a707"},
+		// policy: 2026-12-05 measured rendered bytes; see docs/design/hook-catalog-private-serializer.md
+		{name: "claude", tmpl: rawclawPrimeScript, want: "2fb3b76e13b20525a3e68e4017621fde852769fdc4746a72cc54ded4ad6bffe9"},
+		// policy: 2026-12-05 measured rendered bytes; see docs/design/hook-catalog-private-serializer.md
+		{name: "codex", tmpl: rawclawCodexPrimeScript, want: "5f3a7b260d7ddc3cc5f5f111755654667c55b1731dc85fce2d922cf3bf9b1c46"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := sha256.Sum256([]byte(renderHookScript(tc.tmpl, "'/usr/local/bin/rawclaw'")))
@@ -1103,7 +1103,7 @@ func TestAntigravityPrimeScript_SessionStartDeduplicatesDetachedIngest(t *testin
 	}
 	logPath := filepath.Join(root, "calls.log")
 	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$RAWCLAW_TEST_LOG\"\n"
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(stub), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), stub)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rendered, err := renderAntigravityPrimeScript("''")
@@ -1117,8 +1117,8 @@ func TestAntigravityPrimeScript_SessionStartDeduplicatesDetachedIngest(t *testin
 
 	catalogDir := filepath.Join(root, "catalog")
 	sessionID := "agy-dedup-session-123"
-	wantTranscript := "/Users/test/brain/123/transcript.jsonl"
-	wantCWD := "/Users/test/project"
+	wantTranscript := `/tmp/a\b`
+	wantCWD := `/tmp/a"b`
 	env := append(os.Environ(),
 		"PATH="+stubDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"RAWCLAW_TEST_LOG="+logPath,
@@ -1126,7 +1126,8 @@ func TestAntigravityPrimeScript_SessionStartDeduplicatesDetachedIngest(t *testin
 		"HOME="+root,
 		"TMPDIR="+root,
 	)
-	payload := `{"conversationId":"` + sessionID + `","invocationNum":0,"transcriptPath":"` + wantTranscript + `","workspacePaths":["` + wantCWD + `"]}`
+	payload := `{"conversationId":"` + sessionID + `","invocationNum":0,"transcriptPath":
+"/tmp/a\\b","workspacePaths":["/tmp/a\"b"]}`
 
 	// 1. First run: should create catalog entry, launch detached ingest, and print banner JSON.
 	cmd1 := exec.Command(sh, scriptPath)
@@ -1213,7 +1214,7 @@ func TestAntigravityPrimeScript_MalformedPayloadsDeduplicateAcrossInvocations(t 
 	}
 	logPath := filepath.Join(root, "calls.log")
 	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$RAWCLAW_TEST_LOG\"\n"
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(stub), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), stub)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rendered, err := renderAntigravityPrimeScript("''")

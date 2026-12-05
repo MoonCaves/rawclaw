@@ -2,8 +2,7 @@
 
 Source: created here. The serializer adopts selected MIT units from
 [agent-deck@2e897f2a62f6dd570628d2021a0994a3a7db1f4f](https://github.com/asheshgoplani/agent-deck/tree/2e897f2a62f6dd570628d2021a0994a3a7db1f4f).
-It changes only private Claude/Codex metadata construction before the existing
-catalog hard-link claim. Antigravity retains the existing shell serializer.
+The installed Claude, Codex, and Antigravity hooks use it before the existing catalog hard-link claim.
 
 ## Source mapping
 
@@ -17,12 +16,10 @@ The existing RawClaw CatalogEntry schema and explicit shell-selected ID/source
 are field wiring. `cwd` uses the donor's lenient field pattern instead of its
 typed Cwd field; invalid metadata types become omitted empty strings.
 
-The helper emits no stdout. The existing shell group still opens the private
+In metadata-writer mode the helper emits no stdout. The existing shell group still opens the private
 entry before invoking it. Successful native rename publishes complete JSON;
 handled failures leave the shell-created empty marker. The original claim,
-cleanup, detached ingest and discovery-banner order is retained. No new ID,
-event, invalid-input or fallback rule is added. Legacy shell session/event
-extraction remains outside this repair.
+cleanup, detached ingest and discovery-banner order is retained.
 
 Successful writer files use the donor's mode0600. Empty failure markers retain
 the shell creation mode. Empty metadata is omitted by existing CatalogEntry
@@ -134,3 +131,9 @@ implementations. Original stub/write mappings remain. This changes comments
 and source records only; executable tokens, assertions and timeouts are unchanged.
 The rejection remains historical evidence. Correcting these scopes does not
 establish that a later model quotation will match or that approval is obtained.
+
+## Installed hook JSON fields
+
+The installed scripts apply fixed jq expressions using the raw-output implementation from GitHub CLI. It ships in the same static binary. Claude and Codex read the session ID and event; Antigravity reads the conversation ID, invocation, termination and private catalog metadata. The existing editor event branches, banners and catalog hard-link claim retain their order. Re-run `rawclaw setup` to update installed scripts. Older scripts still use the existing metadata-writer flags. [Pinned sources and measurements](decision-references.md#installed-hook-json-query-89)
+
+The December 2026 rendered-script digests come from running `go test ./internal/cli -run '^TestPrimeScripts_RenderedBytesMatchBaseline$' -count=1` with the previous expectations.

@@ -1,3 +1,27 @@
+/*
+MIT License
+
+Copyright (c) 2025 Dean Langsam
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
 package cli
 
 import (
@@ -22,44 +46,6 @@ import (
 // event is never touched. Path separators are normalized before matching so the
 // identity check holds on Windows too.
 const rawclawMarker = "hooks/rawclaw/"
-
-const rawclawSessionCatalogHead = `if [ -n "$catalog_session_id" ]; then
-	catalog_dir="${RAWCLAW_CATALOG_DIR:-${XDG_DATA_HOME:-${HOME:-${TMPDIR:-/tmp}}/.local/share}/rawclaw/catalog}"
-	mkdir -p "$catalog_dir" 2>/dev/null || true
-	entry="$catalog_dir/$catalog_session_id"
-	esc_session_id=$(printf '%s' "$session_id" | sed 's/\\/\\\\/g' || true)
-	transcript_path=$(printf '%s' "$input" | sed -n 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-	esc_transcript_path=$(printf '%s' "$transcript_path" | sed 's/\\/\\\\/g' || true)
-	cwd=$(printf '%s' "$input" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-	esc_cwd=$(printf '%s' "$cwd" | sed 's/\\/\\\\/g' || true)
-	tmp_dir="$catalog_dir/.tmp.$$"
-	tmp_entry="$tmp_dir/$catalog_session_id"
-	claimed=0
-	if mkdir "$tmp_dir" 2>/dev/null; then
-		{
-			printf '{\n'
-			printf '  "session_id": "%s",\n' "$esc_session_id"
-			printf '  "transcript_path": "%s",\n' "$esc_transcript_path"
-			printf '  "cwd": "%s",\n' "$esc_cwd"
-`
-
-const rawclawSessionCatalogTail = `			printf '}\n'
-		} > "$tmp_entry" 2>/dev/null || true
-		if ln "$tmp_entry" "$catalog_dir" 2>/dev/null; then
-			claimed=1
-		fi
-		rm -f "$tmp_entry" 2>/dev/null || true
-		rmdir "$tmp_dir" 2>/dev/null || true
-	fi
-	if [ "$claimed" -eq 1 ]; then
-		nohup "$RAWCLAW" ingest -- "$session_id" </dev/null >/dev/null 2>&1 &
-	elif [ -e "$entry" ] || [ -L "$entry" ]; then
-		exit 0
-	else
-		nohup "$RAWCLAW" ingest -- "$session_id" </dev/null >/dev/null 2>&1 &
-	fi
-fi
-`
 
 // Lifted from MoonCaves/rawclaw internal/cli/setup.go L26-L47 (MIT) @61fac14e674095678e47cad202e4a255c381047f.
 // rawclaw: Donor rawclawSessionCatalogHead maps to rawclawNativeSessionCatalogHead.
@@ -107,6 +93,16 @@ const rawclawNativeSessionCatalogTail = `		} > "$tmp_entry" 2>/dev/null || true
 fi
 `
 
+// Lifted from DeanLa/cctop plugin/scripts/cctop-hook.sh L16-L39. The jq @sh
+// formatter quotes every interpolated value. Explicit defaults preserve the
+// existing banner on malformed input. Azure/AgentBaker init-aks-cloud.sh L204
+// selects the strings representable in shell variables with this predicate.
+const hookStringFilter = `def word: strings | select(index("\u0000") == null);`
+const claudeCodexHookFields = `session_id= hook_event_name=
+eval "$(printf '%s' "$input" | "$RAWCLAW" hook-catalog --jq '` + hookStringFilter + `
+  @sh "session_id=\((.session_id | word) // "") hook_event_name=\((.hook_event_name | word) // "")"' 2>/dev/null)"
+`
+
 // rawclawPrimeScript is the TEMPLATE installed at <configDir>/hooks/rawclaw/
 // prime.sh (via renderHookScript) and registered as a Claude Code SessionStart
 // hook. POSIX sh only — a SessionStart or Stop hook runs with no guaranteed
@@ -131,9 +127,7 @@ set -eu
 @@RAWCLAW_RESOLVE@@
 
 input=$(cat)
-session_id=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-hook_event_name=$(printf '%s' "$input" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-catalog_session_id=$session_id
+` + claudeCodexHookFields + `catalog_session_id=$session_id
 case "$catalog_session_id" in
 	''|.*|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) catalog_session_id= ;;
 esac
@@ -192,9 +186,7 @@ set -eu
 @@RAWCLAW_RESOLVE@@
 
 input=$(cat)
-session_id=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-hook_event_name=$(printf '%s' "$input" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-catalog_session_id=$session_id
+` + claudeCodexHookFields + `catalog_session_id=$session_id
 case "$catalog_session_id" in
 	''|.*|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) catalog_session_id= ;;
 esac
@@ -267,8 +259,9 @@ set -eu
 @@RAWCLAW_RESOLVE@@
 
 input=$(cat)
-inv_num=$(printf '%s' "$input" | sed -n 's/.*"invocationNum"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)
-session_id=$(printf '%s' "$input" | sed -n 's/.*"conversationId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+session_id= termination_reason= inv_num=
+eval "$(printf '%s' "$input" | "$RAWCLAW" hook-catalog --jq '` + hookStringFilter + `
+  @sh "session_id=\((.conversationId | word) // "") termination_reason=\((.terminationReason | word) // "") inv_num=\((.invocationNum | select(type == "number" and . >= 0 and floor == .)) // "")"' 2>/dev/null)"
 catalog_session_id=$session_id
 case "$catalog_session_id" in
 	''|.*|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) catalog_session_id= ;;
@@ -277,7 +270,6 @@ esac
 # Stop invokes this same script with terminationReason and without invocationNum.
 # Pre-warm the session closeout data in the background and keep Stop synchronous
 # work empty.
-termination_reason=$(printf '%s' "$input" | sed -n 's/.*"terminationReason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
 if [ -n "$termination_reason" ] && [ -z "$inv_num" ]; then
 	if [ -n "$session_id" ]; then
 		nohup "$RAWCLAW" prewarm -- "$session_id" </dev/null >/dev/null 2>&1 &
@@ -287,19 +279,12 @@ fi
 
 # Gated to invocationNum 0 (first invocation in conversation). If unparseable, fall back to emitting.
 # On subsequent turns, kick a background ingest to keep the consolidated store current.
-if [ -n "$inv_num" ] && [ "$inv_num" -ne 0 ]; then
+# msmorgan/jj-sensei hooks/session_start.sh L32 compares non-empty invocation numbers as strings.
+if [ -n "$inv_num" ] && [ "$inv_num" != 0 ]; then
 	if [ -n "$session_id" ]; then
 		nohup "$RAWCLAW" ingest -- "$session_id" </dev/null >/dev/null 2>&1 &
 	fi
 	exit 0
-fi
-
-# Antigravity delivers camelCase keys and array workspacePaths. Map them to
-# transcript_path and cwd for the shared catalog entry writer.
-agy_transcript_path=$(printf '%s' "$input" | sed -n 's/.*"transcriptPath"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-agy_cwd=$(printf '%s' "$input" | sed -n 's/.*"workspacePaths"[[:space:]]*:[[:space:]]*\[[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-if [ -n "$agy_transcript_path" ] || [ -n "$agy_cwd" ]; then
-	input=$(printf '%s\n"transcript_path":"%s","cwd":"%s"' "$input" "$agy_transcript_path" "$agy_cwd")
 fi
 
 # Session catalog keys are flat filenames. Invalid keys still ingest fail-soft,
@@ -307,8 +292,9 @@ fi
 if [ -n "$session_id" ] && [ -z "$catalog_session_id" ]; then
 	nohup "$RAWCLAW" ingest -- "$session_id" </dev/null >/dev/null 2>&1 &
 fi
-` + rawclawSessionCatalogHead + `			printf '  "source": "antigravity"\n'
-` + rawclawSessionCatalogTail + `
+` + rawclawNativeSessionCatalogHead + `			printf '%s' "$input" | "$RAWCLAW" hook-catalog --jq '{cwd: (.workspacePaths[0]? // ""), transcript_path: (.transcriptPath // "")}' |
+                "$RAWCLAW" hook-catalog --output="$tmp_entry" --session-id="$session_id" --source=antigravity
+` + rawclawNativeSessionCatalogTail + `
 cat <<'BANNER_JSON'
 @@RAWCLAW_INJECT_JSON@@
 BANNER_JSON
