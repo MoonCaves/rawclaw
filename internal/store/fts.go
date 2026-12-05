@@ -15,6 +15,7 @@ import (
 // The zero value applies only the top-level-sessions filter (IncludeSubagents
 // false = s.is_subagent=0, matching the consumers' default).
 type Filter struct {
+	RequiredPhrase   string // When set, the message must satisfy this FTS phrase expression.
 	IncludeSubagents bool   // false = top-level sessions only (s.is_subagent=0)
 	Role             string // "" = any; else m.role=Role
 	MinMessages      int    // 0 = no minimum; else s.message_count >= MinMessages
@@ -118,6 +119,10 @@ func (f Filter) appendWhere(where []string, args []any) ([]string, []any) {
 	if f.SourceTool != "" {
 		where = append(where, "s.source_tool=?")
 		args = append(args, f.SourceTool)
+	}
+	if f.RequiredPhrase != "" {
+		where = append(where, "m.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)")
+		args = append(args, f.RequiredPhrase)
 	}
 	return where, args
 }

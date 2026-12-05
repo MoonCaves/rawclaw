@@ -60,13 +60,10 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 
 	var qvecFn func() []float64
 	if embedder != nil && opts.Sort == "" && !opts.Exact && rawMatch == "" {
-		var (
-			once sync.Once
-			vec  []float64
-		)
-		qvecFn = func() []float64 {
-			once.Do(func() { vec = embedder.Embed(context.Background(), rawQuery) })
-			return vec
+		embedText, phrase := query.SemanticText(rawQuery)
+		if embedText != "" {
+			p.RequiredPhrase = phrase
+			qvecFn = sync.OnceValue(func() []float64 { return embedder.Embed(context.Background(), embedText) })
 		}
 	}
 
