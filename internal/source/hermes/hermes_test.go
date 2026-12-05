@@ -40,7 +40,7 @@ func createTestDB(t *testing.T, dbPath string) {
 	// Insert test session
 	now := float64(time.Now().Unix())
 	if _, err := db.Exec("INSERT INTO sessions(id, source, cwd, parent_session_id, started_at) VALUES(?,?,?,?,?)",
-		"sess-001", "cli", "/test/project", nil, now); err != nil {
+		"sess-001", "cli", nil, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("INSERT INTO sessions(id, source, cwd, parent_session_id, started_at) VALUES(?,?,?,?,?)",
@@ -74,7 +74,7 @@ func TestHermesAdapter_DiscoverAndMessages(t *testing.T) {
 	}
 
 	rootSess := containers[0]
-	if rootSess.ID != "sess-001" || rootSess.IsSubagent {
+	if rootSess.ID != "sess-001" || rootSess.CWD != "" || rootSess.IsSubagent {
 		t.Errorf("unexpected root session: %+v", rootSess)
 	}
 
@@ -108,7 +108,7 @@ func TestHermesAdapter_Lookup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lookup: %v", err)
 	}
-	if len(containers) != 1 || containers[0].ID != "sess-001" {
+	if len(containers) != 1 || containers[0].ID != "sess-001" || containers[0].CWD != "" {
 		t.Fatalf("unexpected lookup result: %+v", containers)
 	}
 }

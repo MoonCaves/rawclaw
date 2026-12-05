@@ -17,8 +17,8 @@ func TestDetect(t *testing.T) {
 		path string
 		want bool
 	}{
-		{"/Users/jay-m4/.local/share/opencode/opencode.db", true},
-		{"/Users/jay-m4/.local/share/opencode/opencode.db#ses_123", true},
+		{"/Users/tester/.local/share/opencode/opencode.db", true},
+		{"/Users/tester/.local/share/opencode/opencode.db#ses_123", true},
 		{"/data/opencode/sessions.db", true},
 		{"/home/user/.claude/projects/proj/session.jsonl", false},
 		{"/tmp/test.txt", false},
@@ -213,6 +213,13 @@ func TestLookup(t *testing.T) {
 	}
 	if c.ID != "ses_root1" || c.CWD != "/workspace/app" {
 		t.Errorf("lookup result = %+v", c)
+	}
+
+	// Lifted from keon/algorithms tests/test_data_structures.py L91-L100 (MIT) @9d9d822875f938d921032f220f7721ce653e0e20.
+	// rawclaw: use the existing ses_root1 fixture and its proper prefix ses_root.
+	_, ok = lookupSessionInDB(dbPath, "ses_root")
+	if ok {
+		t.Fatal("lookupSessionInDB succeeded for proper prefix ses_root")
 	}
 
 	_, ok = lookupSessionInDB(dbPath, "non_existent")

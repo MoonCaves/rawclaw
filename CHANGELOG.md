@@ -6,12 +6,14 @@ All notable changes to RawClaw are documented in this file.
 
 ### Added
 
+- Added native filesystem directory completion for `--dir` on the root command, `search`, `find`, and `grep`.
 - Added `find` and `grep` as Cobra-native aliases for `search`; use explicit `search` or `--query` when the query starts with either command name.
 - Added `--fork-session` as a `--resume` modifier that prints Claude Code's native fork command; RawClaw does not run Claude Code.
 
 ### Fixed
 
 - `topics --session` reports a database error when saved topics cannot be read. A project that has never stored topics still returns an empty result.
+- RawClaw now finds Hermes sessions that have no recorded working directory, including when you look them up by session ID.
 - Use exact ID equality in OpenCode's registered session lookup instead of prefix matching.
 - Preserve JSON escapes in Claude Code and Codex catalog working directories and transcript paths with a native serializer; session-ID/event extraction and Antigravity metadata retain their existing limitations.
 - Corrected consolidated-index warnings that incorrectly promised a per-project fallback during prewarm and cached tag-refresh checks.
