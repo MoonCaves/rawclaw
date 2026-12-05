@@ -38,3 +38,27 @@ func TestCorruptIndexRecoveryWaitsForPayloads(t *testing.T) {
 		t.Fatalf("failed to rebuild after a complete listing: %v, %v", status, err)
 	}
 }
+
+func TestCorruptIndexRecoveryLeavesExistingSidecars(t *testing.T) {
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		t.Run(suffix, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("HOME", dir)
+			target := filepath.Join(dir, "index.db")
+			for _, name := range []string{target, target + suffix} {
+				if err := os.WriteFile(name, []byte("damaged fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, _, err := EnsureIndexedContainers(target, true, nil, nil, "hermes", ""); err == nil {
+				t.Fatal("repair replaced an index with an existing SQLite sidecar")
+			}
+			for _, name := range []string{target, target + suffix} {
+				got, err := os.ReadFile(name)
+				if err != nil || string(got) != "damaged fixture" {
+					t.Fatalf("recovery data changed at %s: %q, %v", name, got, err)
+				}
+			}
+		})
+	}
+}

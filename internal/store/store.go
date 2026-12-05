@@ -13,8 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-
-	_ "modernc.org/sqlite" // pure-Go SQLite driver (FTS5 + bm25 + snippet)
 )
 
 const metaSchema = `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);`
@@ -409,10 +407,7 @@ const ROMmapSize = 0x7fff0000 // ~2 GiB read-only mmap window
 // connection (the view.Browse / semantic.VecKNN deadlock class).
 func ConnectRO(dbp string) (*sql.DB, error) {
 	dsn := fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=cache_size(-64000)&_pragma=mmap_size(%d)", dbp, ROMmapSize)
-	con, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, fmt.Errorf("open read-only db: %w", err)
-	}
+	con := sql.OpenDB(recoveryConnector{path: dbp, dsn: dsn})
 	con.SetMaxOpenConns(1) // modernc serializes; readers stay single-conn
 	return con, nil
 }
@@ -427,10 +422,7 @@ func ConnectRO(dbp string) (*sql.DB, error) {
 // connection (the view.Browse / semantic.VecKNN deadlock class).
 func ConnectRW(dbp string) (*sql.DB, error) {
 	dsn := "file:" + dbp + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)"
-	con, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, fmt.Errorf("open db: %w", err)
-	}
+	con := sql.OpenDB(recoveryConnector{path: dbp, dsn: dsn})
 	con.SetMaxOpenConns(1) // SQLite single-writer
 	if err := con.Ping(); err != nil {
 		con.Close()
