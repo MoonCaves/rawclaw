@@ -183,7 +183,7 @@ func TestBrowseConsolidated_SingleConnection(t *testing.T) {
 	}
 
 	// view.BrowseScoped uses the passed connection and does not open any others.
-	rows, err := view.BrowseScoped(con, 10, "", "", "", nil)
+	rows, err := view.BrowseScoped(con, 10, "", "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("BrowseScoped: %v", err)
 	}

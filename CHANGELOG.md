@@ -12,6 +12,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- Path-filtered browse from the consolidated store checks recorded working directories before filling the requested page. Matching retained sessions remain eligible when directories share a project name. Sessions missing their directory keep their existing project and source eligibility.
+
 - Current-project search distinguishes unrelated projects with the same name. An explicitly selected transcript folder includes sessions whose recorded working directory differs or is missing.
 
 - A debug search that ranks messages with reciprocal rank fusion now reports that method and its calculated JSON score.

@@ -4,7 +4,10 @@
 // exactly, so moving a consumer onto them is behavior-preserving.
 package store
 
-import "database/sql"
+import (
+	"context"
+	"database/sql"
+)
 
 // BrowseSession is one recent-session row returned by BrowseSessions:
 // (id, project, last_ts, message_count). Preview text is a caller concern.
@@ -21,13 +24,36 @@ type BrowseSession struct {
 // The rows are fully drained before returning, so the single connection is free
 // for follow-up queries (D3). [view.Browse]
 func BrowseSessions(con *sql.DB, since, before string, limit int) ([]BrowseSession, error) {
-	return BrowseScopedSessions(con, since, before, "", nil, limit)
+	return BrowseScopedSessions(con, since, before, "", nil, limit, nil)
 }
 
 // BrowseScopedSessions returns the most-recent TOP-LEVEL sessions (is_subagent=0)
-// matching the optional date, source_tool, and project filters, newest first by
+// matching the optional date, source_tool, project and recorded-path filters, newest first by
 // last_ts. The rows are fully drained before returning.
-func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, projects []string, limit int) ([]BrowseSession, error) {
+func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, projects []string, limit int, matchPath func(string) bool) ([]BrowseSession, error) {
+	if matchPath == nil {
+		return browseSessions(con.Query, since, before, sourceTool, projects, nil, limit)
+	}
+	tx, err := con.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	directories, err := matchingBrowseDirectories(tx, matchPath)
+	if err != nil {
+		return nil, err
+	}
+	sessions, err := browseSessions(tx.Query, since, before, sourceTool, projects, directories, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return sessions, nil
+}
+
+func browseSessions(queryRows func(string, ...any) (*sql.Rows, error), since, before, sourceTool string, projects, directories []string, limit int) ([]BrowseSession, error) {
 	where := []string{"s.is_subagent=0"}
 	var args []any
 	if since != "" {
@@ -40,9 +66,7 @@ func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, project
 	}
 	if sourceTool != "" {
 		// Deliberately over-inclusive so an unstamped session (NULL source_tool) is never
-		// invisible in browse. Known ceiling: cross-source project-label collisions can pull
-		// another source's sessions into a path-scoped browse (accepted, over-inclusion beats
-		// silent disappearance).
+		// invisible in browse.
 		where = append(where, "(s.source_tool = ? OR s.source_tool IS NULL)")
 		args = append(args, sourceTool)
 	}
@@ -52,7 +76,7 @@ func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, project
 		//
 		// Accepted ceilings:
 		// 1. Project labels are directory basenames, so a path-scoped browse can
-		//    over-include a same-basename project from another path.
+		//    over-include a same-basename project when its directory is unknown.
 		// 2. Reads answer from the store without triggering indexing by design
 		//    (ingest-on-write — freshness comes from write-through, see issues 7 and 8).
 		where = append(where, "(s.project IN ("+placeholders(len(projects))+") OR s.project IS NULL)")
@@ -60,6 +84,7 @@ func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, project
 			args = append(args, p)
 		}
 	}
+	where, args = appendProjectFilters(where, args, nil, directories)
 	args = append(args, limit)
 
 	whereSQL := where[0]
@@ -69,7 +94,7 @@ func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, project
 	q := `SELECT s.id, COALESCE(s.project,''), s.last_ts, s.message_count
 	      FROM sessions s WHERE ` + whereSQL + ` ORDER BY s.last_ts DESC, s.id LIMIT ?`
 
-	rows, err := con.Query(q, args...)
+	rows, err := queryRows(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +119,37 @@ func BrowseScopedSessions(con *sql.DB, since, before, sourceTool string, project
 		})
 	}
 	return out, rows.Err()
+}
+
+// matchingBrowseDirectories reads the stored spellings within the ranking
+// transaction. Unknown directories retain their project and source eligibility.
+func matchingBrowseDirectories(tx *sql.Tx, matchPath func(string) bool) ([]string, error) {
+	// A store partway through the scope migration may have project labels
+	// before it has a directory column. Its rows keep their label eligibility.
+	var hasCWD bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name='cwd')").Scan(&hasCWD); err != nil {
+		return nil, err
+	}
+	if !hasCWD {
+		return nil, nil
+	}
+	rows, err := tx.Query("SELECT DISTINCT COALESCE(cwd,'') FROM sessions")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	directories := make([]string, 0)
+	for rows.Next() {
+		var cwd string
+		if err := rows.Scan(&cwd); err != nil {
+			return nil, err
+		}
+		if cwd != "" && !matchPath(cwd) {
+			continue
+		}
+		directories = append(directories, cwd)
+	}
+	return directories, rows.Err()
 }
 
 // SessionsByPrefix returns up to `limit` session ids with the given id prefix,
