@@ -10,10 +10,6 @@ All notable changes to RawClaw are documented in this file.
 - Added `find` and `grep` as Cobra-native aliases for `search`; use explicit `search` or `--query` when the query starts with either command name.
 - Added `--fork-session` as a `--resume` modifier that prints Claude Code's native fork command; RawClaw does not run Claude Code.
 
-### Changed
-
-- Project index refreshes reuse each discovered Claude transcript’s canonical path for retention and indexing, saving one filesystem path resolution per transcript per refresh.
-
 ### Fixed
 
 - Overlapping ingest hooks now initialize a shared cache atomically. Ingest also repairs missing search triggers and inconsistent search-index rows left by earlier competing rebuilds.
@@ -39,6 +35,8 @@ All notable changes to RawClaw are documented in this file.
 - Searches, reads and outlines skip a background archive sync when an earlier detached sync is still running.
 
 ### Changed
+
+- Project index refreshes reuse each discovered Claude transcript’s canonical path for retention and indexing, saving one filesystem path resolution per transcript per refresh.
 
 - `topics --help` now explains that a session lookup miss may build or refresh project indexes.
 - **Setup help guidance.** Disclose that Goose and Hermes shell hooks can record an empty working directory for paths containing double quotes, backslashes, or newlines; hook behavior is unchanged.
