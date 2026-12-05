@@ -419,14 +419,15 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		} else {
 			projLabel = filepath.Base(realpathExpand(o.Dir))
 		}
-		sopts.ProjectDir = o.Dir
+		if useProjectDirectory(o, td) {
+			sopts.ProjectDir = o.Dir
+		} else {
+			scope = []view.Scope{{Project: projLabel, TDir: td}}
+			sopts.SourcePrefix = strings.TrimRight(td, string(filepath.Separator)) + string(filepath.Separator)
+		}
 		sopts.ScopeFallback = func() []view.Scope {
 			sc, _, _ := thisSearchScope(cmd.ErrOrStderr(), o, sopts.CatalogFailures)
 			return sc
-		}
-		if !useProjectDirectory(o, td) {
-			scope = sopts.ScopeFallback()
-			sopts.SourcePrefix = strings.TrimRight(td, string(filepath.Separator)) + string(filepath.Separator)
 		}
 		if projLabel != "" {
 			label = "on " + projLabel
