@@ -221,7 +221,7 @@ func TestVecKNNRanksNearestAndSkipsSubagents(t *testing.T) {
 	qvec := []float64{1, 0, 0}
 
 	// Subagents excluded by default: mNear first, mFar present, mSub absent.
-	hits := VecKNN(con, qvec, 5, false)
+	hits := VecKNN(con, qvec, 5, store.Filter{})
 	if len(hits) != 2 {
 		t.Fatalf("default hits = %d, want 2 (subagent excluded)", len(hits))
 	}
@@ -244,7 +244,7 @@ func TestVecKNNRanksNearestAndSkipsSubagents(t *testing.T) {
 	}
 
 	// With include_subagents the subagent surfaces.
-	hitsSub := VecKNN(con, qvec, 5, true)
+	hitsSub := VecKNN(con, qvec, 5, store.Filter{IncludeSubagents: true})
 	if len(hitsSub) != 3 {
 		t.Fatalf("include-subagent hits = %d, want 3", len(hitsSub))
 	}
@@ -261,7 +261,7 @@ func TestVecKNNExistenceCheck(t *testing.T) {
 	}
 	// Delete the message row but leave the vector orphaned (no reindex run).
 	storetest.DeleteMessage(t, con, id)
-	hits := VecKNN(con, []float64{1, 0, 0}, 5, false)
+	hits := VecKNN(con, []float64{1, 0, 0}, 5, store.Filter{})
 	if len(hits) != 0 {
 		t.Fatalf("hits = %d, want 0 (orphan vector existence-checked out)", len(hits))
 	}
@@ -269,7 +269,7 @@ func TestVecKNNExistenceCheck(t *testing.T) {
 
 func TestVecKNNMissingTable(t *testing.T) {
 	con := openTestDB(t) // chunk_vec never created
-	if got := VecKNN(con, []float64{1, 0, 0}, 5, false); len(got) != 0 {
+	if got := VecKNN(con, []float64{1, 0, 0}, 5, store.Filter{}); len(got) != 0 {
 		t.Fatalf("VecKNN on missing table = %d hits, want 0", len(got))
 	}
 }
@@ -284,7 +284,7 @@ func TestVecKNNDimMismatchSkipped(t *testing.T) {
 		t.Fatalf("VecIndex: %v", err)
 	}
 	// Query with a 4-dim vector: the 3-dim stored vector is skipped.
-	if got := VecKNN(con, []float64{1, 0, 0, 0}, 5, false); len(got) != 0 {
+	if got := VecKNN(con, []float64{1, 0, 0, 0}, 5, store.Filter{}); len(got) != 0 {
 		t.Fatalf("dim-mismatched query returned %d hits, want 0", len(got))
 	}
 }
@@ -298,7 +298,7 @@ func TestVecKNNNegativeK(t *testing.T) {
 	if _, err := VecIndex(context.Background(), con, emb, 0); err != nil {
 		t.Fatalf("VecIndex: %v", err)
 	}
-	got := VecKNN(con, []float64{1, 0, 0}, -1, false)
+	got := VecKNN(con, []float64{1, 0, 0}, -1, store.Filter{})
 	if got == nil || len(got) != 0 {
 		t.Fatalf("VecKNN with k=-1 = %v (len %d), want empty non-nil result", got, len(got))
 	}
@@ -325,7 +325,7 @@ func TestFuseRRF(t *testing.T) {
 		{ID: mShared, SessionID: "s1", Role: "user", ISO: "2026-06-18T10:00:00Z", Snip: "shared", Cov: 1},
 	}
 
-	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, false)
+	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, store.Filter{})
 
 	// The shared id appears once, carrying BOTH RRF contributions → highest fused.
 	byID := map[int]retrieve.Anchor{}
@@ -377,7 +377,7 @@ func TestFuseRRF(t *testing.T) {
 func TestFuseKeywordOnly(t *testing.T) {
 	con := openTestDB(t)
 	kwRows := []retrieve.Anchor{{ID: 1, Snip: "a"}, {ID: 2, Snip: "b"}}
-	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, false)
+	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, store.Filter{})
 	if len(merged) != 2 {
 		t.Fatalf("merged = %d, want 2", len(merged))
 	}
@@ -392,7 +392,7 @@ func TestFuseEmptyVectorPath(t *testing.T) {
 		{ID: 1, Snip: "a"},
 		{ID: 2, Snip: "b"},
 	}
-	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, false)
+	merged := Fuse(con, kwRows, []float64{1, 0, 0}, 5, store.Filter{})
 	if len(merged) != 2 {
 		t.Fatalf("merged = %d, want 2 (keyword-only when no vectors)", len(merged))
 	}
@@ -421,7 +421,7 @@ func TestFuseVectorOnlyCarriesOnlyCopySince(t *testing.T) {
 	}
 
 	// No keyword anchors → this id is a PURE vector-only hit.
-	merged := Fuse(con, nil, []float64{1, 0, 0}, 5, false)
+	merged := Fuse(con, nil, []float64{1, 0, 0}, 5, store.Filter{})
 
 	var got *retrieve.Anchor
 	for i := range merged {
@@ -763,5 +763,29 @@ func TestVecIndex_DBUpsertError_NoGoroutineLeak(t *testing.T) {
 	_, err = VecIndex(context.Background(), con, emb, 0)
 	if err == nil {
 		t.Fatal("expected error from VecIndex when chunk_vec table is dropped, got nil")
+	}
+}
+
+func TestVecKNNFiltersBeforeTopK(t *testing.T) {
+	con := openTestDB(t)
+	emb := fakeEmbedder{vecs: make(map[string][]float64)}
+	// policy: December 5, 2026, six nearer distractors displaced the scoped top-one hit; see docs/design/decision-references.md#semantic-search-scope-240
+	for i := range 6 {
+		content := fmt.Sprintf("closer message from excluded project number %d", i)
+		sid := fmt.Sprintf("excluded-%d", i)
+		storetest.InsertSession(t, con, storetest.Session{ID: sid, Project: "other"})
+		addMessage(t, con, sid, "user", content, "2026-09-10T12:44:00Z", 0, "")
+		emb.vecs[content] = []float64{1, 0}
+	}
+	const target = "nearby message in the selected project"
+	storetest.InsertSession(t, con, storetest.Session{ID: "selected", Project: "target"})
+	id := addMessage(t, con, "selected", "user", target, "2026-09-10T12:44:01Z", 0, "")
+	emb.vecs[target] = []float64{0.9, 0.1}
+	if _, err := VecIndex(context.Background(), con, emb, 0); err != nil {
+		t.Fatal(err)
+	}
+	hits := VecKNN(con, []float64{1, 0}, 1, store.Filter{Projects: []string{"target"}})
+	if len(hits) != 1 || hits[0].ID != id {
+		t.Fatalf("top scoped hit = %+v", hits)
 	}
 }

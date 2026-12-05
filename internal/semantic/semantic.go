@@ -419,15 +419,15 @@ func knn(qvec []float64, rows []store.VecRow, k int) []ranked {
 
 // VecKNN returns up to k vector-anchor VecHits nearest to qvec, existence-checked
 // against the live messages table.
-func VecKNN(con *sql.DB, qvec []float64, k int, includeSubagents bool) []VecHit {
+func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 	if k <= 0 {
 		return []VecHit{}
 	}
-	// store.VecAll fully drains + closes its scan before returning — the
+	// store.SearchVectors fully drains + closes its scan before returning — the
 	// single-conn pool is free for the existence-check queries below (D3). Any
 	// error (missing table, read error, late cursor error) reads as "no
 	// vectors", never a partial set.
-	stored, err := store.VecAll(con)
+	stored, err := store.SearchVectors(con, f)
 	if err != nil || len(stored) == 0 {
 		return []VecHit{}
 	}
@@ -439,7 +439,7 @@ func VecKNN(con *sql.DB, qvec []float64, k int, includeSubagents bool) []VecHit 
 		if !ok { // churned / gone row
 			continue
 		}
-		if isSub && !includeSubagents {
+		if isSub && !f.IncludeSubagents {
 			continue
 		}
 		out = append(out, VecHit{
@@ -460,8 +460,8 @@ func VecKNN(con *sql.DB, qvec []float64, k int, includeSubagents bool) []VecHit 
 // Fuse merges keyword anchors + vector KNN via RRF(k=RRFConstant) by message id,
 // returning a merged anchor list ordered by fused score (each row's Fused set).
 // Keyword-only rows keep their fields; vector-only rows are synthesized (Cov=0).
-func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, includeSubagents bool) []retrieve.Anchor {
-	vhits := VecKNN(con, qvec, knnK, includeSubagents)
+func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, f store.Filter) []retrieve.Anchor {
+	vhits := VecKNN(con, qvec, knnK, f)
 
 	score := map[int]float64{}
 	rowmap := map[int]retrieve.Anchor{}
