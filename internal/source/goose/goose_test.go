@@ -820,6 +820,14 @@ func TestGooseDiscovery_RowsErr_DoesNotDeleteOmittedDatabaseSessions(t *testing.
 		t.Fatalf("Discover returned %d partial containers on error, want nil", len(discovered))
 	}
 
+	found, failed := reindexAdapter.DiscoverCatalog()
+	if len(found) != 1 || found[0].ID != "sess-healthy-1" {
+		t.Fatalf("healthy sessions: %v", found)
+	}
+	if len(failed) != 1 || failed[0].Path != db2Path {
+		t.Fatalf("failed catalogs: %v", failed)
+	}
+
 	// B: DB2's session must NOT have been deleted from storeDB
 	conAfter, err := store.ConnectRO(storeDB)
 	if err != nil {
