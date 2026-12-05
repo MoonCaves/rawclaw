@@ -47,18 +47,30 @@ func CheckRecoveryFiles(path string) error {
 	if err != nil {
 		return err
 	}
-	name := filepath.ToSlash(abs)
-	if !strings.HasPrefix(name, "/") {
-		name = "/" + name
-	}
-	u := url.URL{Scheme: "file", Path: name, RawQuery: "mode=ro&immutable=1"}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", sqliteFileURI(abs, "mode=ro&immutable=1"))
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	var pages int64
 	return db.QueryRow("PRAGMA page_count").Scan(&pages)
+}
+
+// Lifted from perber/leafwiki internal/core/shared/sqliteutil/sqlite.go L194-L216
+// @e5c7ffae0257e31c0d26f860884036735b08c911. The empty authority preserves UNC paths.
+// rawclaw: the caller supplies the absolute filename and its existing SQLite options.
+func sqliteFileURI(abs, query string) string {
+	if rest, ok := strings.CutPrefix(abs, `\\?\UNC\`); ok {
+		abs = `\\` + rest
+	} else {
+		abs = strings.TrimPrefix(abs, `\\?\`)
+	}
+	name := filepath.ToSlash(abs)
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name
+	}
+	u := url.URL{Scheme: "file", Path: name, RawQuery: query}
+	return u.String()
 }
 
 // recoveryConnector follows database/sql's dsnConnector. The preflight runs
