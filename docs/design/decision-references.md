@@ -666,6 +666,10 @@ RawClaw's tag publisher uses the same read-only SQL transaction for two related 
 
 rqlite v8.36.2 uses a connection for ordinary queries and selects a transaction as the query executor when requested. It checks the commit after a successful query. [Executor selection and commit (MIT)](https://github.com/rqlite/rqlite/blob/01db300ae8b99df403b736d1fd57deb10990be56/db/db.go#L830-L908) · [Both query modes](https://github.com/rqlite/rqlite/blob/01db300ae8b99df403b736d1fd57deb10990be56/db/db_test.go#L1308-L1326)
 
+## Working directory lookup in long JSONL records
+
+AgentsView's resume reader reads a complete JSONL record and visits its bytes before handling EOF. RawClaw uses that reader loop to find the first working directory, including in an unterminated final record. The largest record visited determines peak memory use. A 17 MiB synthetic record raised peak process RSS from 36 MiB to 56 MiB on Linux while allowing the lookup to finish. [AgentsView JSONL reader (MIT)](https://github.com/kenn-io/agentsview/blob/e567ba91eb75c03f7e543ee76325ce0086dfed98/internal/server/resume.go#L528-L546) · [RawClaw metadata decoder](https://github.com/MoonCaves/rawclaw/blob/da5c740072d53310189a825abefc4ff810e5c6c9/internal/paths/paths.go#L546-L564) · [Existing padded-record regression](https://github.com/MoonCaves/rawclaw/blob/da5c740072d53310189a825abefc4ff810e5c6c9/internal/source/antigravity/antigravity_test.go#L344-L365)
+
 ## Recovering each live transcript's workspace during scope migration
 
 AgentsView obtains the project hint from the directory and lets the individual Claude transcript's recorded workspace override it. RawClaw's own catalog lookup reads the named transcript with FileCWD. The scope migration applies the same precedence to its existing fallback. [AgentsView Claude project lookup (MIT)](https://github.com/kenn-io/agentsview/blob/e567ba91eb75c03f7e543ee76325ce0086dfed98/internal/parser/claude_provider.go#L1048-L1057) · [RawClaw Claude session lookup](https://github.com/MoonCaves/rawclaw/blob/5f25201daa58a8dd8a18627ff7393a9b1dc0217d/internal/source/claude/claude.go#L52-L60)
