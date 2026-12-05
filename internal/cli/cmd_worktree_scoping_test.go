@@ -236,3 +236,31 @@ func TestExplicitTranscriptDirectoryFiltersEachRecordedWorkspace(t *testing.T) {
 		}
 	}
 }
+
+// In Agent Sessions' rename regression, two sessions remain in the old
+// physical directory and one is in the new directory. All three record
+// the same current workspace (test/adapter_base_test.rb, lines 214–222).
+func TestWorkingProjectSearchRefreshesOldAndCurrentFolders(t *testing.T) {
+	root := newCfgRoot(t)
+	cwd := t.TempDir()
+	current := strings.NewReplacer("/", "-", ".", "-").Replace(cwd)
+	const oldSession = "11111111-0000-0000-0000-000000000001"
+	const resumedSession = "22222222-0000-0000-0000-000000000002"
+	const currentSession = "33333333-0000-0000-0000-000000000003"
+	writeLiveSession(t, root, "before-rename", oldSession, cwd, "saffron compass")
+	writeLiveSession(t, root, "before-rename", resumedSession, cwd, "saffron compass")
+	writeLiveSession(t, root, current, currentSession, cwd, "saffron compass")
+
+	out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "saffron",
+		"--source", "claude", "--this-project", "--dir", cwd, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Results) != 3 || !strings.Contains(out, oldSession) || !strings.Contains(out, resumedSession) || !strings.Contains(out, currentSession) {
+		t.Fatalf("expected sessions from both native folders, got %+v", env.Results)
+	}
+}

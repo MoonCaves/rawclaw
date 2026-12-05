@@ -544,15 +544,16 @@ func refreshThisProject(o *Options, projectDir, td string, failed scopes.Catalog
 			continue
 		}
 		if reg.ID == "claude" {
-			if (o.ThisProject || o.DirSet) && paths.GitRoot(projectDir) != "" {
-				for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), projectDir) {
-					if _, _, err := scopes.Resolve(sc, false); err != nil {
-						slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
-					}
-				}
-			} else if td != "" && isDir(td) {
-				if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
-					slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
+			var inputs []view.Scope
+			if (o.ThisProject || o.DirSet) && useProjectDirectory(o, td) {
+				inputs = scopes.FilterByProjectDir(scopes.ClaudeLive(), projectDir)
+			}
+			if len(inputs) == 0 && td != "" && isDir(td) {
+				inputs = []view.Scope{{Project: paths.ProjectLabel(td), TDir: td}}
+			}
+			for _, sc := range inputs {
+				if _, _, err := scopes.Resolve(sc, false); err != nil {
+					slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
 				}
 			}
 			continue

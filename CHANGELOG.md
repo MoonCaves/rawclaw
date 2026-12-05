@@ -22,6 +22,8 @@ All notable changes to RawClaw are documented in this file.
 
 - An explicit vector rebuild embeds in the foreground without starting a second worker for the same store.
 
+- A working-directory search now refreshes matching Claude folders after a workspace rename, including directories outside Git.
+
 - Browsing with a source and `--this-project` checks each recorded working directory before applying the limit, including when unrelated projects share a name.
 
 - Keyword search of an explicit transcript folder filters each session by its recorded working directory, including during a forced refresh or when the shared index is unavailable.
