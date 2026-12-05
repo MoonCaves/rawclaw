@@ -147,3 +147,22 @@ func TestDiscoverCatalogRetainsHealthyRowsAndReportsFailedDatabases(t *testing.T
 		t.Fatalf("best-effort discovery: %v, %v", found, err)
 	}
 }
+
+func TestDiscoverCatalogFollowsLinkedDatabaseAndReportsMissingTarget(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "state.db")
+	target := filepath.Join(root, "actual.db")
+	if err := os.Symlink(target, path); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	a := NewRoot(root)
+	sessions, failed := a.DiscoverCatalog()
+	if len(sessions) != 0 || len(failed) != 1 || failed[0].Path != path {
+		t.Fatalf("dangling link: sessions %v, failures %v", sessions, failed)
+	}
+	createTestDB(t, target)
+	sessions, failed = a.DiscoverCatalog()
+	if len(sessions) != 2 || len(failed) != 0 {
+		t.Fatalf("linked database: sessions %v, failures %v", sessions, failed)
+	}
+}

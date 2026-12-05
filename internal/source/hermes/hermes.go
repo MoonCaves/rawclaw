@@ -126,6 +126,7 @@ func SessionsRoots() []string {
 }
 
 // Discover enumerates all Hermes sessions from readable databases.
+// Lifted from willvelida/code-minions internal/registry/builder.go L11-L45.
 func (a *Adapter) Discover() ([]source.Container, error) {
 	containers, _ := a.DiscoverCatalog()
 	return containers, nil
@@ -143,17 +144,15 @@ func (a *Adapter) DiscoverCatalog() ([]source.Container, []*fs.PathError) {
 			continue
 		}
 		dbPath := filepath.Join(root, "state.db")
-		// Lifted from MoonCaves/rawclaw internal/source/goose/goose.go L187-L198.
+		// Lifted from asheshgoplani/agent-deck internal/recall/reader/hermes.go L38-L62.
+		// rawclaw: retain the configured path used by existing read references.
 		if seenDB[dbPath] {
 			continue
 		}
 		seenDB[dbPath] = true
 		containers, err := a.discoverDatabase(dbPath)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
 		// Lifted from mlorentedev/dotfiles cli/internal/fsread/fsread.go L19-L43
-		// and peasant-labs/peasant internal/harnesslayout/kiro_cli.go L105-L124.
+		// and kenn-io/agentsview internal/parser/hermes_provider.go L578-L595.
 		if err != nil {
 			errs = append(errs, &fs.PathError{Op: "discover", Path: dbPath, Err: err})
 		}
@@ -169,8 +168,16 @@ func (a *Adapter) DiscoverCatalog() ([]source.Container, []*fs.PathError) {
 
 func (a *Adapter) discoverDatabase(dbPath string) ([]source.Container, error) {
 	// Lifted from 0merUfuk/skuggsja internal/provider/hermes/hermes.go L35-L56.
-	// rawclaw: os.Stat follows a symlink to a regular state database.
+	// Lifted from kenn-io/agentsview internal/parser/streaming_discovery.go L179-L192.
 	info, err := os.Stat(dbPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, lstatErr := os.Lstat(dbPath); lstatErr == nil {
+			return nil, err
+		} else if !errors.Is(lstatErr, fs.ErrNotExist) {
+			return nil, lstatErr
+		}
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -211,6 +218,7 @@ func (a *Adapter) discoverDatabase(dbPath string) ([]source.Container, error) {
 			ResumeArgv: []string{"hermes", "resume", id},
 		})
 	}
+	// Lifted from authzed/spicedb internal/checkbaseline/postgres.go L202-L215.
 	return out, errors.Join(first, rows.Err())
 }
 
