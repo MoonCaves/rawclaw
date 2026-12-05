@@ -86,23 +86,27 @@ func allSearchScopes(failed scopes.CatalogFailures, ctx context.Context, source 
 func runBrowse(ctx context.Context, w io.Writer, o *Options) error {
 	if o.pathScoped() || o.Source != "" || (o.All && !o.ThisProject) {
 		var universe []view.Scope
+		var projectDir string
 		if o.ThisProject {
-			sc, _, ok := thisScope(w, o)
+			sc, td, ok := thisScope(w, o)
 			if !ok {
 				return nil
 			}
 			universe = sc
+			if useProjectDirectory(o, td) {
+				projectDir = o.Dir
+			}
 		} else {
 			universe = allScope(ctx, o.Source, o.Reindex, o.IncludePath, o.ExcludePath)
 		}
-		return runBrowseScoped(w, o, universe)
+		return runBrowseScoped(w, o, universe, projectDir)
 	}
 	sc, td, ok := thisScope(w, o)
 	if !ok {
 		if !o.DirSet {
 			fmt.Fprintf(w, "No transcript history for %s; showing recent sessions across all projects.\n", realpathExpand(o.Dir))
 			universe := allScope(ctx, o.Source, o.Reindex, o.IncludePath, o.ExcludePath)
-			return runBrowseScoped(w, o, universe)
+			return runBrowseScoped(w, o, universe, "")
 		}
 		return nil
 	}
@@ -166,7 +170,7 @@ func runBrowse(ctx context.Context, w io.Writer, o *Options) error {
 // retained — the same enumeration search uses), merged newest-first and capped
 // at --limit. It answers from the consolidated store with a single read connection,
 // falling back to per-project databases only if the consolidated store is unavailable.
-func runBrowseScoped(w io.Writer, o *Options, universe []view.Scope) error {
+func runBrowseScoped(w io.Writer, o *Options, universe []view.Scope, projectDir string) error {
 	scope := scopes.FilterByPath(universe, o.IncludePath, o.ExcludePath)
 	if o.pathScoped() && len(scope) == 0 {
 		return browseNoScopeMatch(w, o, len(universe))
@@ -198,7 +202,11 @@ func runBrowseScoped(w io.Writer, o *Options, universe []view.Scope) error {
 				}
 			}
 			var matchPath func(string) bool
-			if o.IncludePath != "" || o.ExcludePath != "" {
+			if projectDir != "" {
+				projectMatches := scopes.ProjectDirPredicate(projectDir)
+				pathMatches := query.PathPredicate(o.IncludePath, o.ExcludePath)
+				matchPath = func(cwd string) bool { return pathMatches(cwd) && projectMatches(cwd) }
+			} else if o.pathScoped() {
 				matchPath = query.PathPredicate(o.IncludePath, o.ExcludePath)
 			}
 			if res, err := view.BrowseScoped(con, o.Limit, o.Since, o.Before, o.Source, projects, matchPath); err == nil {
