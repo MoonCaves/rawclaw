@@ -406,15 +406,15 @@ func ensureContainerSchema(con *sql.DB, sourceID string) error {
 	if err := EnsureSchema(con, sourceID); err != nil {
 		return err
 	}
+	if _, err := con.Exec(store.FTSSQL); err != nil {
+		return fmt.Errorf("restore word-index triggers: %w", err)
+	}
 	return runOnce(con, "container_fts_repair_done", repairContainerFTS)
 }
 
 // repairContainerFTS restores search triggers and reconciles each full-text
 // index with the messages retained after older competing schema rebuilds.
 func repairContainerFTS(con *sql.DB) error {
-	if _, err := con.Exec(store.FTSSQL); err != nil {
-		return fmt.Errorf("restore word-index triggers: %w", err)
-	}
 	tx, err := con.Begin()
 	if err != nil {
 		return err
@@ -436,6 +436,9 @@ func repairContainerFTS(con *sql.DB) error {
 	// The external-content table reads its displayed rows from messages. Its
 	// rank=1 integrity check also compares the stored search terms.
 	if _, err := con.Exec("INSERT INTO messages_fts_exact(messages_fts_exact,rank) VALUES('integrity-check',1)"); err != nil {
+		if !strings.Contains(strings.ToLower(err.Error()), "malformed") {
+			return fmt.Errorf("check exact-token index: %w", err)
+		}
 		if _, err := con.Exec("INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
 			return fmt.Errorf("repair exact-token index: %w", err)
 		}
