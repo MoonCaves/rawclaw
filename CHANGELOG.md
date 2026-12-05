@@ -30,6 +30,8 @@ All notable changes to RawClaw are documented in this file.
 - Made topic result headers neutral about ordering and whether the query filtered the returned topics.
 - Clarified `topics --session` help: it lists all session topic segments and ignores the query, `--limit`, and `--include-path`.
 
+- Searches, reads and outlines skip a background archive sync when an earlier detached sync is still running.
+
 ### Changed
 
 - `topics --help` now explains that a session lookup miss may build or refresh project indexes.

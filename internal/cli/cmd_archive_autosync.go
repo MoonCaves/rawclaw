@@ -38,6 +38,7 @@ func newArchiveAutosyncCmd() *cobra.Command {
 // between spawn and start). Real failures are receipted AND returned, so the
 // child's exit code stays honest.
 func runAutosyncChild(ctx context.Context, w io.Writer) error {
+	limitAutosyncLockToChild()
 	// No wall-clock bound on the git children: a legitimate slow multi-GB
 	// first push must run as long as it keeps moving. A HUNG transfer dies on
 	// stall instead (the archive git runner's http.lowSpeedLimit/Time + ssh

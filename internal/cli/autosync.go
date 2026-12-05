@@ -54,14 +54,29 @@ func maybeAutosync() {
 	if a == nil || err != nil {
 		return
 	}
+	// Use the archive pull fast path: check freshness before the lock and
+	// recheck while holding it. See internal/archive/pull.go, Pull.
+	if !archive.AutosyncDue(time.Now()) {
+		return
+	}
+	lockPath := archive.AutosyncLockPath()
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
+		return
+	}
+	guard, err := acquireAutosyncProcessLock(lockPath)
+	if err != nil {
+		return
+	}
+	// Close only this process's copy. The child retains its open file after Start.
+	defer guard.Close()
 	if !archive.AcquireAutosyncToken(time.Now()) {
 		return
 	}
-	spawnAutosync()
+	spawnAutosync(guard)
 }
 
 // spawnAutosyncChild fires the detached self-invocation: own session (setsid /
-// detached console), stdin closed, stdout+stderr appended to the receipt log
+// detached console), no terminal input, stdout+stderr appended to the receipt log
 // in the state dir — the child may outlive the parent, so it must never hold
 // open a pipe the parent's caller is draining. Started with a bare
 // exec.Command (never CommandContext: the parent exiting is the design, not a
@@ -77,7 +92,7 @@ func isTestExe(exe string) bool {
 	return strings.HasSuffix(base, ".test") || strings.HasSuffix(base, ".test.exe")
 }
 
-func spawnAutosyncChild() {
+func spawnAutosyncChild(guard *os.File) {
 	exe, err := selfExe()
 	if err != nil || isTestExe(exe) {
 		return
@@ -90,6 +105,9 @@ func spawnAutosyncChild() {
 
 	cmd := exec.Command(exe, "archive", "autosync", "--timeout", autosyncChildTimeoutArg)
 	detach(cmd)
+	if err := passAutosyncLock(cmd, guard); err != nil {
+		return
+	}
 	cmd.Stdin = nil
 	cmd.Stdout = logf
 	cmd.Stderr = logf

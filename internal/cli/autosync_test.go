@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,7 +20,7 @@ func countSpawns(t *testing.T) *int {
 	t.Helper()
 	calls := 0
 	old := spawnAutosync
-	spawnAutosync = func() { calls++ }
+	spawnAutosync = func(*os.File) { calls++ }
 	t.Cleanup(func() { spawnAutosync = old })
 	return &calls
 }
@@ -138,7 +141,12 @@ func TestSpawnAutosyncChild_DetachedChildRunsWithLog(t *testing.T) {
 	selfExe = func() (string, error) { return script, nil }
 	t.Cleanup(func() { selfExe = oldExe })
 
-	spawnAutosyncChild()
+	guard, err := acquireAutosyncProcessLock(filepath.Join(dir, "autosync.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Close()
+	spawnAutosyncChild(guard)
 
 	deadline := time.Now().Add(5 * time.Second)
 	want := "child-argv archive autosync --timeout " + autosyncChildTimeoutArg
@@ -187,5 +195,92 @@ func TestOpenAutosyncLog_RotatesOversized(t *testing.T) {
 	}
 	if old.Size() <= int64(autosyncLogMax) {
 		t.Errorf(".old size = %d, want the oversized original", old.Size())
+	}
+}
+
+// TestAutosyncInheritedHandleOwnsLockUntilChildExit exercises the same detach
+// and lock transfer used by the real background worker on both OSes.
+// A grandchild reading a separate pipe stays alive across the worker's exit.
+func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
+	const role = "RAWCLAW_TEST_AUTOSYNC_LOCK_ROLE"
+	helper := func(kind string) *exec.Cmd {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestAutosyncInheritedHandleOwnsLockUntilChildExit$")
+		cmd.Env = append(os.Environ(), role+"="+kind)
+		return cmd
+	}
+	switch os.Getenv(role) {
+	case "worker":
+		limitAutosyncLockToChild()
+		grandchild := helper("grandchild")
+		grandchild.Stdin = os.Stdin
+		grandchild.Stdout = os.Stdout
+		if err := grandchild.Run(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	case "grandchild":
+		fmt.Println("ready")
+		_, _ = io.Copy(io.Discard, os.Stdin) // EOF when the test ends
+		return
+	}
+
+	path := filepath.Join(t.TempDir(), "autosync.lock")
+	guard, err := acquireAutosyncProcessLock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Close()
+	child := helper("worker")
+	detach(child)
+	if err := passAutosyncLock(child, guard); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the writer independent of child.Wait, which closes Cmd.StdinPipe.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	child.Stdin = reader
+	report, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child.Stderr = os.Stderr
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = child.Process.Kill()
+		_ = child.Wait()
+	})
+	if err := guard.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var ready string
+	if _, err := fmt.Fscan(report, &ready); err != nil || ready != "ready" {
+		t.Fatalf("grandchild readiness = %q, err = %v", ready, err)
+	}
+	if second, err := acquireAutosyncProcessLock(path); err == nil {
+		_ = second.Close()
+		t.Fatal("competing process could open the lock during autosync")
+	}
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = child.Wait()
+	next, err := acquireAutosyncProcessLock(path)
+	if err != nil {
+		t.Fatalf("autosync worker exited, but the lock remains held: %v", err)
+	}
+	_ = next.Close()
+	// Go's TestContextCancel checks a live pipe reader by writing to its stdin.
+	// Only the grandchild still has a reader after killing and waiting for the worker.
+	if _, err := io.WriteString(writer, "echo"); err != nil {
+		t.Fatal(err)
 	}
 }

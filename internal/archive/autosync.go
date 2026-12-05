@@ -21,23 +21,31 @@ func autosyncTokenPath() string {
 	return filepath.Join(store.CacheDir(), "archive", "last-autosync")
 }
 
-// AcquireAutosyncToken reports whether a background sync may spawn now, and
-// atomically claims the slot when it may. The token is claimed at SPAWN time
-// (not child completion), so a burst of invocations spawns one child even
-// while that child is still running. Claiming = removing the stale token and
-// re-creating it O_EXCL: of N racing processes exactly the creators win, and
-// the rare double-winner (remove/create interleaving) costs one extra sync —
-// the token rate-limits, it does not guard correctness (the flock does).
+// AutosyncDue checks the timestamp without claiming the spawn slot. A fresh
+// token keeps ordinary invocations on the single-stat path.
+func AutosyncDue(now time.Time) bool {
+	st, err := os.Stat(autosyncTokenPath())
+	if err == nil {
+		return !autosyncTokenFresh(now, st)
+	} else if !os.IsNotExist(err) {
+		return false
+	}
+	return true
+}
+
+func autosyncTokenFresh(now time.Time, st os.FileInfo) bool {
+	// A far-future timestamp counts as due after a backwards clock step.
+	age := now.Sub(st.ModTime())
+	return age > -autosyncWindow && age < autosyncWindow
+}
+
+// AcquireAutosyncToken rechecks the timestamp and claims the spawn slot.
+// The background launcher holds its process lock across this call and Start.
 func AcquireAutosyncToken(now time.Time) bool {
 	p := autosyncTokenPath()
 	st, err := os.Stat(p)
 	if err == nil {
-		// Refuse only within one window of the mtime, either side: a slightly
-		// negative age is just clock/mtime granularity around a fresh token,
-		// but a FAR-future mtime (beyond the window — a clock stepped back)
-		// counts as due rather than silently muting syncs until wall-clock
-		// catches up.
-		if age := now.Sub(st.ModTime()); age > -autosyncWindow && age < autosyncWindow {
+		if autosyncTokenFresh(now, st) {
 			return false
 		}
 		_ = os.Remove(p)
@@ -53,6 +61,12 @@ func AcquireAutosyncToken(now time.Time) bool {
 	}
 	_ = f.Close()
 	return true
+}
+
+// AutosyncLockPath is the worker lifetime lock beside the archive transfer lock.
+// The per-store filename follows muthuishere/ctx-optimize internal/app/autosync.go.
+func AutosyncLockPath() string {
+	return filepath.Join(store.CacheDir(), "archive", ".autosync.lock")
 }
 
 // AutosyncLogPath is <state-dir>/archive/autosync.log — where the detached

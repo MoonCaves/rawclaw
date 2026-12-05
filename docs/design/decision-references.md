@@ -70,6 +70,50 @@ The candidate adoption is limited to expanding the default user-data home before
 
 The canonical provenance gate rejected this candidate because workspace resolution did not supply the same user-data-directory role. The donor helper's missing-home and general tilde behavior also differs from RawClaw and is not copied. This source was found after the local correction; it remains a research record rather than the selected attribution. It does not establish native Windows execution or provenance-gate approval.
 
+## Lifetime lock for detached archive autosync
+
+A foreground trigger checks the existing five-minute token, obtains a nonblocking file lock, rechecks the token, and passes the held file to its detached worker. Closing the parent’s copy leaves ownership with the worker until it exits. The existing Git archive transfer lock remains in place.
+
+- Both platform handoffs follow the Daedalus installation lock. Unix passes the open file through Go's extra descriptor list. The receiving worker marks the descriptor close-on-exec before starting Git. Windows opens the lock with no sharing, marks its handle inheritable, and passes it through Go's explicit additional-handle list. [Unix handoff and close-on-exec](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_unix.go#L13-L55) · [Windows handoff](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_windows.go#L18-L34) · [Exclusive Windows open](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lock_windows.go#L11-L26)
+- RawClaw passes exactly one extra Unix descriptor. The hidden worker uses the marker only to prevent propagation to descendants. It makes no authorization or archive decision based on an inherited descriptor. The Windows worker needs no handle identifier. The native process handle list limits inheritance to the named children. [Go process startup](https://github.com/golang/go/blob/9f5405cb10388d27afa4b6c774bca19017a64c3a/src/syscall/exec_windows.go#L441-L490)
+- The nonblocking flock, close-on-error and child ownership after closing the parent's descriptor also appear in Beads. [Acquire](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/storage/dbproxy/util/flock.go#L27-L48) · [Nonblocking flock](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/lockfile/lock_unix.go#L14-L27) · [Transfer test](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/cmd/bd/proxied_local_identity_lifecycle_linux_test.go#L465-L510) · [MIT license](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/LICENSE)
+- The Windows open also appears in [davidmz/owysync](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/internal/localfs/lock_windows.go#L13-L28). [MIT license](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/LICENSE)
+- The existing [archive pull](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/pull.go#L28-L44) checks freshness before and after acquiring ownership. The autosync path keeps its existing [clock and token rules](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/autosync.go#L24-L55).
+- The held/released assertions follow [uvwt/agentdock's process lock test](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/internal/fs/processlock/lock_test.go#L11-L26). [Apache-2.0 license](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/LICENSE)
+
+- The detached read-triggered synchronizer in ctx-optimize uses a per-store `.autosync.lock`. RawClaw places that name in its existing archive state directory beside the transfer lock. [muthuishere/ctx-optimize name and path](https://github.com/muthuishere/ctx-optimize/blob/91fa9d74b53e4f3ba04054bcc147ea2f3d14cb3c/internal/app/autosync.go#L95-L112) · [Filename](https://github.com/muthuishere/ctx-optimize/blob/91fa9d74b53e4f3ba04054bcc147ea2f3d14cb3c/internal/app/autosync.go#L23-L29) · [MIT license](https://github.com/muthuishere/ctx-optimize/blob/91fa9d74b53e4f3ba04054bcc147ea2f3d14cb3c/LICENSE)
+- The native contender test follows Kubetail’s killed-holder sequence: observe readiness, probe while held, kill and wait, then reacquire. It holds a separate input-pipe writer until after waiting for the worker and tests the grandchild's liveness through that pipe. [kubetail-org/kubetail test](https://github.com/kubetail-org/kubetail/blob/73eb1a148ccae0971c7f32b48e373689176dcbfe/apps/desktop/sidecar/internal/lib/filelock/filelock_test.go#L73-L104) · [Apache-2.0 license](https://github.com/kubetail-org/kubetail/blob/73eb1a148ccae0971c7f32b48e373689176dcbfe/LICENSE) · [Daedalus pipe ownership across Wait](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/native.go#L197-L226) · [Go's live pipe-reader check](https://github.com/golang/go/blob/9f5405cb10388d27afa4b6c774bca19017a64c3a/src/os/exec/exec_test.go#L968-L981)
+
+MIT notices for the adapted lock operations ([Daedalus license](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/LICENSE))
+
+> MIT License
+>
+> Copyright (c) 2026 Aleksandr Tikhonov
+>
+> Copyright (c) 2025 Beads Contributors
+>
+> Copyright (c) 2026 David Mzareulyan
+>
+> Copyright (c) 2026 Muthukumaran Navaneethakrishnan
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
 ## Temporary HOME and XDG fixture isolation
 
 - Repository: `cisco-ai-defense/defenseclaw`.
