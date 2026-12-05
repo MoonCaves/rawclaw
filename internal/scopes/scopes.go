@@ -38,7 +38,7 @@ import (
 // Discovery is location-based only; an arbitrary jsonl-bearing folder never
 // enters implicitly (--dir is the explicit opt-in).
 func All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
-	return CatalogFailures(nil).All(ctx, sourceFilter, reindex, pathPreds...)
+	return CatalogFailures{}.All(ctx, sourceFilter, reindex, pathPreds...)
 }
 
 // All records failures alongside the search scopes returned by adapters.

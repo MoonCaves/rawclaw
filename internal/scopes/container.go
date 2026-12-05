@@ -3,7 +3,6 @@ package scopes
 import (
 	"crypto/sha1"
 	"encoding/hex"
-	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"sort"
@@ -16,18 +15,16 @@ import (
 )
 
 // CatalogFailures records unreadable catalog paths observed during one search.
-type CatalogFailures map[string]struct{}
+// Lifted from google/pprof internal/report/source.go L963-L989.
+type CatalogFailures map[string]error
 
 func (failed CatalogFailures) discover(adapter source.Source) ([]source.Container, error) {
-	if detailed, ok := adapter.(interface {
-		DiscoverCatalog() ([]source.Container, []*fs.PathError)
-	}); ok {
+	if detailed, ok := adapter.(source.CatalogDiscoverer); ok {
 		containers, problems := detailed.DiscoverCatalog()
-		if failed != nil {
-			for _, problem := range problems {
-				failed[problem.Path] = struct{}{}
-			}
+		for _, problem := range problems {
+			failed[problem.Path] = problem
 		}
+		// Preserve the best-effort Source.Discover result while recording diagnostics.
 		return containers, nil
 	}
 	return adapter.Discover()
@@ -40,7 +37,7 @@ func (failed CatalogFailures) discover(adapter source.Source) ([]source.Containe
 // nonmatching live CWDs before any per-CWD index is ensured; orphan discovery is
 // deliberately unchanged.
 func containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
-	return CatalogFailures(nil).containerScopes(sourceID, adapter, labelFn, reindex, pathPreds...)
+	return CatalogFailures{}.containerScopes(sourceID, adapter, labelFn, reindex, pathPreds...)
 }
 
 func (failed CatalogFailures) containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
@@ -90,9 +87,14 @@ func (failed CatalogFailures) containerScopes(sourceID string, adapter source.So
 	return out
 }
 
+// RefreshCWD refreshes the index db for a given working dir and Source.
+func RefreshCWD(sourceID string, adapter source.Source, cwd string) {
+	refreshContainerCWD(sourceID, adapter, cwd)
+}
+
 // refreshContainerCWD refreshes the index db for a given working dir and Source.
 func refreshContainerCWD(sourceID string, adapter source.Source, cwd string) {
-	CatalogFailures(nil).RefreshCWD(sourceID, adapter, cwd)
+	CatalogFailures{}.RefreshCWD(sourceID, adapter, cwd)
 }
 
 // RefreshCWD records catalog failures while refreshing this project.

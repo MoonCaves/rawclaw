@@ -26,14 +26,14 @@ import (
 )
 
 func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool) {
-	return thisSearchScope(w, o, nil)
+	return thisSearchScope(w, o, scopes.CatalogFailures{})
 }
 
 func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
 	td = resolveTDir(o.Dir, o.DirSet)
 	if !o.DirSet || td != o.Dir {
 		if gitRoot := paths.GitRoot(o.Dir); gitRoot != "" {
-			all := failed.All(context.Background(), o.Source, o.Reindex)
+			all := allSearchScopes(failed, context.Background(), o.Source, o.Reindex)
 			matched := scopes.FilterByProjectDir(all, o.Dir)
 			if len(matched) > 0 {
 				return matched, td, true
@@ -54,6 +54,10 @@ func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (sc
 // spans all; "claude"/"codex" narrows. ctx (the run's watchdog context)
 // bounds the archive enumeration's git probes.
 func allScope(ctx context.Context, source string, reindex bool, paths ...string) []view.Scope {
+	return allSearchScopes(scopes.CatalogFailures{}, ctx, source, reindex, paths...)
+}
+
+func allSearchScopes(failed scopes.CatalogFailures, ctx context.Context, source string, reindex bool, paths ...string) []view.Scope {
 	var pathPred func(string) bool
 	if len(paths) > 0 {
 		include := paths[0]
@@ -65,7 +69,7 @@ func allScope(ctx context.Context, source string, reindex bool, paths ...string)
 			pathPred = query.PathPredicate(include, exclude)
 		}
 	}
-	return scopes.All(ctx, source, reindex, pathPred)
+	return failed.All(ctx, source, reindex, pathPred)
 }
 
 // runReindexVectors builds/updates the semantic index for the scope.
@@ -414,7 +418,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 		}
 	} else {
 		sopts.ScopeFallback = func() []view.Scope {
-			return sopts.CatalogFailures.All(ctx, o.Source, o.Reindex, ppred)
+			return allSearchScopes(sopts.CatalogFailures, ctx, o.Source, o.Reindex, o.IncludePath, o.ExcludePath)
 		}
 		label = "across all projects"
 	}

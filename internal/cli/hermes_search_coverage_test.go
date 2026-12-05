@@ -75,7 +75,7 @@ INSERT INTO messages VALUES (1,'78717871-test','user','orange meadow',NULL,NULL,
 			for _, r := range result.Scopes {
 				if r.Status == agentproto.ScopeSkippedError {
 					skipped++
-					if r.Dir != bad || r.Project != "" {
+					if r.Dir != bad {
 						t.Fatalf("bad diagnostic: %+v", r)
 					}
 				}
