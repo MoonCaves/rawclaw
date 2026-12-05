@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -986,7 +986,7 @@ func TestTailEdge_CodexMetadataFullReaderParity(t *testing.T) {
 			if err := rows.Err(); err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(got, want) {
+			if !slices.Equal(got, want) {
 				t.Errorf("indexed messages = %#v, full reader = %#v", got, want)
 			}
 			if count := scalarInt(t, con, "SELECT message_count FROM sessions WHERE id=?", c.ID); count != len(want) {
