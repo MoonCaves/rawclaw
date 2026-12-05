@@ -11,6 +11,7 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- `topics --session` reports a database error when saved topics cannot be read. A project that has never stored topics still returns an empty result.
 - Use exact ID equality in OpenCode's registered session lookup instead of prefix matching.
 - Preserve JSON escapes in Claude Code and Codex catalog working directories and transcript paths with a native serializer; session-ID/event extraction and Antigravity metadata retain their existing limitations.
 - Corrected consolidated-index warnings that incorrectly promised a per-project fallback during prewarm and cached tag-refresh checks.
