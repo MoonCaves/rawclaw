@@ -297,7 +297,7 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 	}
 	defer con.Close()
 
-	if err := EnsureSchema(con, sourceID); err != nil {
+	if err := ensureContainerSchema(con, sourceID); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
@@ -398,6 +398,51 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 		return err
 	}
 	applyRetentionToVault(res, now, origin)
+	return nil
+}
+
+// ensureContainerSchema runs the one-time FTS repair on container caches.
+func ensureContainerSchema(con *sql.DB, sourceID string) error {
+	if err := EnsureSchema(con, sourceID); err != nil {
+		return err
+	}
+	if _, err := con.Exec(store.FTSSQL); err != nil {
+		return fmt.Errorf("restore word-index triggers: %w", err)
+	}
+	return runOnce(con, "fts_backfilled_v1", repairContainerFTS)
+}
+
+// repairContainerFTS reconciles each full-text index with the messages retained
+// after older competing schema rebuilds.
+func repairContainerFTS(con *sql.DB) error {
+	tx, err := con.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`
+		DELETE FROM messages_fts WHERE rowid NOT IN (SELECT id FROM messages);
+		DELETE FROM messages_fts_trigram WHERE rowid NOT IN (SELECT id FROM messages);
+		INSERT INTO messages_fts(rowid,content) SELECT id,content FROM messages
+			WHERE NOT EXISTS (SELECT 1 FROM messages_fts WHERE messages_fts.rowid=messages.id);
+		INSERT INTO messages_fts_trigram(rowid,content) SELECT id,content FROM messages
+			WHERE NOT EXISTS (SELECT 1 FROM messages_fts_trigram WHERE messages_fts_trigram.rowid=messages.id);
+	`); err != nil {
+		return fmt.Errorf("repair container search indexes: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// The external-content table reads its displayed rows from messages. Its
+	// rank=1 integrity check also compares the stored search terms.
+	if _, err := con.Exec("INSERT INTO messages_fts_exact(messages_fts_exact,rank) VALUES('integrity-check',1)"); err != nil {
+		if !strings.Contains(strings.ToLower(err.Error()), "malformed") {
+			return fmt.Errorf("check exact-token index: %w", err)
+		}
+		if _, err := con.Exec("INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
+			return fmt.Errorf("repair exact-token index: %w", err)
+		}
+	}
 	return nil
 }
 

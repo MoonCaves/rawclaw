@@ -451,6 +451,49 @@ func TestEnsureSchemaRebuildsOnVersionMismatch(t *testing.T) {
 	}
 }
 
+// A failed schema stamp must leave the previous messages and indexes intact.
+func TestEnsureSchemaRebuildRollsBack(t *testing.T) {
+	con, _ := openTestDB(t)
+	if _, err := con.Exec(`INSERT INTO messages(session_id,content) VALUES('s','rollbackword');
+		UPDATE meta SET value='1' WHERE key='schema_version';
+		CREATE TRIGGER reject_stamp BEFORE INSERT ON meta
+		WHEN new.key='schema_version' BEGIN SELECT RAISE(ABORT,'reject test stamp'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureSchema(con, "claude"); err == nil || !strings.Contains(err.Error(), "reject test stamp") {
+		t.Fatalf("expected injected failure at the final schema stamp, got %v", err)
+	}
+	if got := scalar(t, con, "SELECT content FROM messages WHERE session_id='s'"); got != "rollbackword" {
+		t.Errorf("original message after rollback = %q, want rollbackword", got)
+	}
+	for _, table := range []string{"messages_fts", "messages_fts_trigram", "messages_fts_exact"} {
+		if got := scalarInt(t, con, "SELECT count(*) FROM "+table+"(?)", "rollbackword"); got != 1 {
+			t.Errorf("%s searchable original messages after rollback = %d, want 1", table, got)
+		}
+	}
+}
+
+// A delayed opener that already decided to migrate may arrive after another
+// process has committed the new schema and its first messages.
+func TestRebuildIfStaleKeepsPeerMessages(t *testing.T) {
+	con, dbp := openTestDB(t)
+	if _, err := con.Exec("INSERT INTO messages(session_id,content) VALUES('s','peerword')"); err != nil {
+		t.Fatal(err)
+	}
+	peer, err := store.ConnectRW(dbp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	if err := store.Rebuild(peer); err != nil {
+		t.Fatal(err)
+	}
+	var content string
+	if err := con.QueryRow("SELECT content FROM messages WHERE session_id='s'").Scan(&content); err != nil || content != "peerword" {
+		t.Fatalf("peer message after delayed migration = %q, want peerword (error %v)", content, err)
+	}
+}
+
 // writeJSONL writes a transcript file from raw line strings.
 func writeJSONL(t *testing.T, path string, lines ...string) {
 	t.Helper()
@@ -1292,6 +1335,40 @@ func TestTrigramSurvivesRebuildByAnOlderBinary(t *testing.T) {
 	}
 	if n := trigramProbeCount(t, con, `"tlement"`); n != 1 {
 		t.Errorf("re-indexed message = %d rows in the substring index, want 1", n)
+	}
+}
+
+// These shapes occurred in caches left by competing rebuilds: missing word
+// triggers and postings, orphaned trigram rows, and exact terms out of sync.
+func TestContainerUpdateRepairsSearchIndexes(t *testing.T) {
+	isolateCache(t)
+	con, _ := openTestDB(t)
+	if _, err := con.Exec(`
+		INSERT INTO messages(session_id,content) VALUES('s','retainedword');
+		DROP TRIGGER messages_ai;
+		DROP TRIGGER messages_ad;
+		DROP TRIGGER messages_au;
+		DELETE FROM messages_fts;
+		INSERT INTO messages_fts_trigram(rowid,content) VALUES(2,'orphanword');
+		INSERT INTO messages_fts_exact(messages_fts_exact,rowid,content)
+			VALUES('delete',1,'retainedword');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureContainerSchema(con, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := con.Exec("INSERT INTO messages(session_id,content) VALUES('s','replacementword')"); err != nil {
+		t.Fatalf("re-index message after repair: %v", err)
+	}
+	if n := trigramProbeCount(t, con, "orphanword"); n != 0 {
+		t.Errorf("old search hits = %d, want 0", n)
+	}
+	for _, table := range []string{"messages_fts", "messages_fts_trigram", "messages_fts_exact"} {
+		for _, word := range []string{"retainedword", "replacementword"} {
+			if n := scalarInt(t, con, "SELECT count(*) FROM "+table+"(?)", word); n != 1 {
+				t.Errorf("%s search hits for %s = %d, want 1", table, word, n)
+			}
+		}
 	}
 }
 

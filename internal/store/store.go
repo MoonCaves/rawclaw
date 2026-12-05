@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -14,6 +15,8 @@ import (
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (FTS5 + bm25 + snippet)
 )
+
+const metaSchema = `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);`
 
 // SchemaVersion gates a full rebuild on mismatch. It is deliberately NOT bumped
 // for the durable-retention columns (origin_machine/source_tool/source_path/
@@ -59,19 +62,18 @@ CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(session_id);
 CREATE INDEX IF NOT EXISTS idx_msg_session_uuid ON messages(session_id, uuid);
 CREATE TABLE IF NOT EXISTS file_index (path TEXT PRIMARY KEY, mtime REAL, size INTEGER, fp TEXT, session_id TEXT);
 CREATE INDEX IF NOT EXISTS idx_file_index_session ON file_index(session_id);
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
-`
+` + metaSchema
 
-// // FTSSQL is the unified FTS5 virtual table + sync triggers (porter + unicode61).
+// FTSSQL creates the Porter word index and any missing sync triggers.
 const FTSSQL = `
-CREATE VIRTUAL TABLE messages_fts USING fts5(content, tokenize='porter unicode61');
-CREATE TRIGGER messages_ai AFTER INSERT ON messages BEGIN
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(content, tokenize='porter unicode61');
+CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
   INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
 END;
-CREATE TRIGGER messages_ad AFTER DELETE ON messages BEGIN
+CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
   DELETE FROM messages_fts WHERE rowid = old.id;
 END;
-CREATE TRIGGER messages_au AFTER UPDATE ON messages BEGIN
+CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
   DELETE FROM messages_fts WHERE rowid = old.id;
   INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
 END;
@@ -92,7 +94,7 @@ END;
 // because that is what a session-search tool with a large user base runs in
 // production. Tuning it is something to do once there is evidence it is needed.
 //
-// Unlike the word DDL above, every object here is IF NOT EXISTS: these arrive at
+// Every object here is IF NOT EXISTS: these arrive at
 // an already-populated db through an additive migration
 // (index.migrateTrigramIndex) as well as through a rebuild, so the DDL has to be
 // safe to re-run against a db that already has some of it.
@@ -315,31 +317,53 @@ func cacheHome() string {
 	return filepath.Join(home, ".cache")
 }
 
-// Rebuild drops and recreates the full schema + FTS, then stamps the version.
+// Rebuild replaces an obsolete schema and its search indexes atomically.
+// A peer may have already migrated and indexed data while this opener waited.
 func Rebuild(con *sql.DB) error {
-	if _, err := con.Exec(dropSQL); err != nil {
+	ctx := context.Background()
+	conn, err := con.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("begin schema rebuild: %w", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "ROLLBACK") }()
+	if _, err := conn.ExecContext(ctx, metaSchema); err != nil {
+		return fmt.Errorf("ensure schema version table: %w", err)
+	}
+	var applied bool
+	if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM meta WHERE key='schema_version' AND value=?)", strconv.Itoa(SchemaVersion)).Scan(&applied); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if applied {
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, dropSQL); err != nil {
 		return fmt.Errorf("rebuild drop: %w", err)
 	}
-	if _, err := con.Exec(Schema); err != nil {
+	if _, err := conn.ExecContext(ctx, Schema); err != nil {
 		return fmt.Errorf("rebuild schema: %w", err)
 	}
-	if _, err := con.Exec(FTSSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, FTSSQL); err != nil {
 		return fmt.Errorf("rebuild fts: %w", err)
 	}
 	// The substring index is part of the rebuilt shape, so a fresh db carries it
 	// from the start and only an already-populated db needs the migration.
-	if _, err := con.Exec(TrigramSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, TrigramSQL); err != nil {
 		return fmt.Errorf("rebuild trigram fts: %w", err)
 	}
 	// The exact-token index is part of the rebuilt shape.
-	if _, err := con.Exec(ExactSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, ExactSQL); err != nil {
 		return fmt.Errorf("rebuild exact fts: %w", err)
 	}
-	_, err := con.Exec("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", strconv.Itoa(SchemaVersion))
+	_, err = conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", strconv.Itoa(SchemaVersion))
 	if err != nil {
 		return fmt.Errorf("rebuild stamp version: %w", err)
 	}
-	return nil
+	_, err = conn.ExecContext(ctx, "COMMIT")
+	return err
 }
 
 // policy: 2026-09-04 mmap 0x7fff0000 = SQLite ceiling see docs/design/decision-references.md#D2
