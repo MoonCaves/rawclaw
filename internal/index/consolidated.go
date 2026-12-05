@@ -701,6 +701,9 @@ func consolidateOne(con *sql.DB, src string) (offered int, changed bool, skipped
 	if _, err := os.Stat(src); err != nil {
 		return 0, false, true, fmt.Errorf("source unreadable: %w", err)
 	}
+	if err := store.CheckRecoveryFiles(src); err != nil {
+		return 0, false, true, fmt.Errorf("source unreadable: %w", err)
+	}
 	// Bring the source up to the columns the merge reads BEFORE attaching it
 	// read-only. Failure here is not fatal — the guard below decides whether the
 	// source is usable — but without this step a corpus indexed before the scope
