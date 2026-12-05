@@ -291,6 +291,19 @@ func TestStoreFileSkipsRewriteOfUnchangedSource(t *testing.T) {
 		t.Errorf("unchanged source was re-copied (mtime moved %v -> %v)", old, after.ModTime())
 	}
 
+	// A corrected workspace is persisted even when the source bytes match.
+	m.CWD = "/w/corrected"
+	if err := StoreFile(m, src); err != nil {
+		t.Fatal(err)
+	}
+	restored, _, ok := Exact(m.ID)
+	if !ok || restored.CWD != m.CWD {
+		t.Fatalf("saved cwd = %q, want %q", restored.CWD, m.CWD)
+	}
+	if err := os.Chtimes(vp, old, old); err != nil {
+		t.Fatal(err)
+	}
+
 	// A CHANGED fingerprint must still rewrite.
 	m.SourceFP = "def456"
 	if err := StoreFile(m, src); err != nil {

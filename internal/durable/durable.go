@@ -94,7 +94,7 @@ type Session struct {
 // copying its bytes verbatim. Verbatim rather than re-serialized because the
 // index is built by re-parsing this file: any normalization we applied here
 // would show up as a diff between the live index and the rebuilt one.
-// A source whose fingerprint already matches the vaulted copy is not rewritten,
+// A source matching the vaulted fingerprint and working directory is not rewritten,
 // only un-flagged: a full reindex re-offers every file rawclaw has ever seen,
 // and copying an unchanged corpus byte for byte on each one is pure cost. The
 // un-flag is not optional though — reaching here means the file was just read
@@ -112,7 +112,7 @@ func StoreFile(m Meta, src string) error {
 }
 
 // unchanged reports whether the vault already holds this exact source file,
-// judged by the same (path, size, fingerprint) triple the index watermarks on.
+// with the same working directory and (path, size, fingerprint) watermark.
 // An empty fingerprint or size never matches, so an unfingerprintable source
 // always rewrites rather than being assumed current.
 func unchanged(m Meta) bool {
@@ -130,7 +130,7 @@ func unchanged(m Meta) bool {
 	if err != nil {
 		return false
 	}
-	return prev.SourcePath == m.SourcePath && prev.SourceSize == m.SourceSize && prev.SourceFP == m.SourceFP
+	return prev.CWD == m.CWD && prev.SourcePath == m.SourcePath && prev.SourceSize == m.SourceSize && prev.SourceFP == m.SourceFP
 }
 
 // StoreMessages vaults a session whose source is NOT Claude-shaped (a Codex
