@@ -71,7 +71,7 @@ func TestBundle_ExportAndInitRoundTrip(t *testing.T) {
 func TestBundle_ExportRefusesMissingClone(t *testing.T) {
 	newTestHome(t)
 
-	a := newArchive(Config{Remote: "git@example.com:test.git", Name: "machine-1"})
+	a := newArchive(Config{Remote: filepath.Join(t.TempDir(), "missing.git"), Name: "machine-1"})
 	bundlePath := filepath.Join(t.TempDir(), "missing.bundle")
 
 	err := a.ExportBundle(context.Background(), bundlePath)
