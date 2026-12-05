@@ -423,10 +423,18 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 				// RawClaw's container refresh matches the recorded CWD before
 				// indexing. Only a Git target can include sibling worktrees.
 				target := paths.Realpath(paths.ExpandHome(o.Dir))
-				exact := func(cwd string) bool { return cwd != "" && paths.Realpath(cwd) == target }
-				match := exact
+				match := func(cwd string) bool { return cwd != "" && paths.Realpath(cwd) == target }
 				if gitRoot := paths.GitRoot(target); gitRoot != "" {
-					match = func(cwd string) bool { return exact(cwd) || paths.GitRoot(cwd) == gitRoot }
+					match = func(cwd string) bool {
+						if cwd == "" {
+							return false
+						}
+						scCWD := paths.Realpath(cwd)
+						if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
+							return true
+						}
+						return scCWD != "" && scCWD == target
+					}
 				}
 				all := sopts.CatalogFailures.All(ctx, o.Source, o.Reindex, match)
 				if matched := scopes.FilterByProjectDir(all, o.Dir); len(matched) > 0 {
