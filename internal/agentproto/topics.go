@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"sort"
 
@@ -230,7 +229,7 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 	for _, sr := range scopeRows {
 		keep[sr.Project] = true
 	}
-	if includePath != "" || excludePath != "" {
+	if projectDir != "" || includePath != "" || excludePath != "" {
 		directories = make([]string, 0, len(scopeRows))
 		pred := query.PathPredicate(includePath, excludePath)
 		matching := map[string]bool{}
@@ -257,11 +256,14 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 				matchingCWDs[sr.CWD] = true
 			}
 		}
-		if directories == nil {
-			directories = slices.Sorted(maps.Keys(matchingCWDs))
-		} else {
-			directories = slices.DeleteFunc(directories, func(cwd string) bool { return !matchingCWDs[cwd] })
+		if len(dirMatching) == 0 {
+			lbl := paths.ProjectLabel(targetDir)
+			dirMatching[lbl] = true
+			if project != "" {
+				dirMatching[project] = true
+			}
 		}
+		directories = slices.DeleteFunc(directories, func(cwd string) bool { return !matchingCWDs[cwd] })
 		for k := range keep {
 			if !dirMatching[k] {
 				keep[k] = false

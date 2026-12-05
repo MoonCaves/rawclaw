@@ -409,6 +409,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		Oneline:          o.oneline(),
 		Exact:            o.Exact,
 	}
+	var scope []view.Scope
 	label := ""
 	if o.ThisProject {
 		td := searchTranscriptDir(o)
@@ -418,14 +419,14 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		} else {
 			projLabel = filepath.Base(realpathExpand(o.Dir))
 		}
-		if useProjectDirectory(o, td) {
-			sopts.ProjectDir = o.Dir
-		} else {
-			sopts.SourcePrefix = strings.TrimRight(td, string(filepath.Separator)) + string(filepath.Separator)
-		}
+		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
 			sc, _, _ := thisSearchScope(cmd.ErrOrStderr(), o, sopts.CatalogFailures)
 			return sc
+		}
+		if !useProjectDirectory(o, td) {
+			scope = sopts.ScopeFallback()
+			sopts.SourcePrefix = strings.TrimRight(td, string(filepath.Separator)) + string(filepath.Separator)
 		}
 		if projLabel != "" {
 			label = "on " + projLabel
@@ -482,7 +483,6 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		emb = adapters.GetEmbedder()
 	}
 
-	var scope []view.Scope
 	if o.Reindex {
 		scope = sopts.ScopeFallback()
 		if len(scope) == 0 {
@@ -533,14 +533,14 @@ func refreshThisProject(o *Options, failed scopes.CatalogFailures) {
 			continue
 		}
 		if reg.ID == "claude" {
-			td := searchTranscriptDir(o)
-			if useProjectDirectory(o, td) && (o.ThisProject || o.DirSet) && paths.GitRoot(o.Dir) != "" {
+			if (o.ThisProject || o.DirSet) && paths.GitRoot(o.Dir) != "" {
 				for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), o.Dir) {
 					if _, _, err := scopes.Resolve(sc, false); err != nil {
 						slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
 					}
 				}
 			} else {
+				td := resolveTDir(o.Dir, o.DirSet)
 				if td != "" && isDir(td) {
 					if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
 						slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
