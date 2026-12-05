@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -17,7 +18,8 @@ func TestConnectROLiteralPath(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		names = append(names, "q?mark.db")
 	}
-	t.Chdir(t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
 	for _, name := range names {
 		rw, original := storetest.NewDB(t)
 		storetest.InsertSession(t, rw, storetest.Session{ID: name})
@@ -27,19 +29,22 @@ func TestConnectROLiteralPath(t *testing.T) {
 		if err := os.Rename(original, name); err != nil {
 			t.Fatal(err)
 		}
-		t.Run(name, func(t *testing.T) {
-			ro, err := store.ConnectRO(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer ro.Close()
-			var id string
-			if err := ro.QueryRow("SELECT id FROM sessions").Scan(&id); err != nil {
-				t.Fatal(err)
-			}
-			if id != name {
-				t.Fatalf("read session %q, want %q", id, name)
-			}
-		})
+		for _, path := range []string{name, filepath.Join(dir, name)} {
+			t.Run(name, func(t *testing.T) {
+				t.Logf("opening %q", path)
+				ro, err := store.ConnectRO(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer ro.Close()
+				var id string
+				if err := ro.QueryRow("SELECT id FROM sessions").Scan(&id); err != nil {
+					t.Fatal(err)
+				}
+				if id != name {
+					t.Fatalf("read session %q, want %q", id, name)
+				}
+			})
+		}
 	}
 }
