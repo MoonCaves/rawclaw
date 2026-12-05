@@ -62,6 +62,13 @@ func TestIndexVaultsTranscriptVerbatim(t *testing.T) {
 	if v.SourceFP == "" {
 		t.Error("sidecar records no source fingerprint — a rebuild would re-index a file that never changed")
 	}
+	appendFile(t, f, `{"type":"assistant","uuid":"u2","message":{"role":"assistant","content":"done"}}`+"\n")
+	if err := UpdateIndex(con, proj); err != nil {
+		t.Fatal(err)
+	}
+	if got := vaultOf(t, "s").Project; got != filepath.Base(proj) {
+		t.Errorf("saved project after append = %q, want %q", got, filepath.Base(proj))
+	}
 }
 
 // TestReplicaScopeIsNotVaulted: a replica read out of an archive clone belongs

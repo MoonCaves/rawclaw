@@ -669,6 +669,11 @@ func appendContainerAt(con *sql.DB, c source.Container, ms []model.Message, sour
 
 	if origin == "" {
 		projectArg, cwdArg := scopeOf(c.CWD, projectScope{})
+		if projectArg == nil {
+			if err := tx.QueryRow("SELECT project FROM sessions WHERE id=?", c.ID).Scan(&projectArg); err != nil {
+				return fmt.Errorf("session %s read project on append: %w", c.ID, err)
+			}
+		}
 		if err := vaultContainerAll(tx, c, sourceID, projectArg, cwdArg); err != nil {
 			return fmt.Errorf("session %s vault container on append: %w", c.ID, err)
 		}
