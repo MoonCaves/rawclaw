@@ -339,27 +339,24 @@ func searchOneStore(
 	}
 	defer con.Close()
 
-	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
+	narrowed, err := resolveSearchStore(con, &p, opts)
 	if err != nil {
 		return nil, nil, false, VectorCoverage{}, "one store scope lookup failed (" + err.Error() + ") — searched per project instead", false
 	}
-	if narrowed && len(projects) == 0 {
+	if narrowed && len(p.Projects) == 0 {
 		return nil, nil, false, VectorCoverage{}, "one store knows no project matching this scope — searched per project instead", false
 	}
-	p.Projects = projects
-	p.CWDs = directories
-	p.SourceTool = opts.Source
 
 	dbp := index.ConsolidatedPath()
 	rows, exhausted := storeAnchors(con, rawQuery, fetch, limit, p)
 	hitCeiling = !exhausted
-	cands = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
+	rows = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
 	detail := fmt.Sprintf("%d sessions", sessions)
 	if narrowed {
-		detail += fmt.Sprintf(" · narrowed to %d project(s)", len(projects))
+		detail += fmt.Sprintf(" · narrowed to %d project(s)", len(p.Projects))
 	}
 	status := ScopeSearched
-	if len(cands) == 0 {
+	if len(rows) == 0 {
 		status = ScopeEmpty
 	}
 	reports = []ScopeReport{{Dir: dbp, Status: status, Detail: detail}}
@@ -372,7 +369,7 @@ func searchOneStore(
 			})
 		}
 	}
-	return cands, reports, hitCeiling, vecCov, "", true
+	return rows, reports, hitCeiling, vecCov, "", true
 }
 
 func searchFolder(sc view.Scope, rawQuery string, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64, opts SearchOpts) ([]retrieve.Anchor, []ScopeReport, bool, bool) {
@@ -388,17 +385,14 @@ func searchFolder(sc view.Scope, rawQuery string, fetch, limit int, p retrieve.S
 		return nil, []ScopeReport{report}, false, false
 	}
 	defer con.Close()
-	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
+	narrowed, err := resolveSearchStore(con, &p, opts)
 	if err != nil {
 		report.Status, report.Detail = ScopeSkippedError, err.Error()
 		return nil, []ScopeReport{report}, false, false
 	}
-	if narrowed && len(projects) == 0 {
+	if narrowed && len(p.Projects) == 0 {
 		return nil, nil, false, opts.IncludePath != ""
 	}
-	p.Projects = projects
-	p.CWDs = directories
-	p.SourceTool = opts.Source
 	rows := retrieve.MatchAnchors(con, rawQuery, fetch, p)
 	ceiling := len(rows) >= fetch
 	rows = rankStore(con, dbp, rows, fetch, limit, p, qvecFn)
@@ -414,8 +408,17 @@ func searchFolder(sc view.Scope, rawQuery string, fetch, limit int, p retrieve.S
 	return rows, []ScopeReport{report}, ceiling, false
 }
 
-func rankStore(con *sql.DB, dbp string, rows []retrieve.Anchor, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64) []retrieve.Anchor {
+// resolveSearchStore sets the row filters using the database that will execute
+// the ranked search, including when that database represents one physical input.
+func resolveSearchStore(con *sql.DB, p *retrieve.SearchParams, opts SearchOpts) (bool, error) {
+	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
+	p.Projects = projects
+	p.CWDs = directories
+	p.SourceTool = opts.Source
+	return narrowed, err
+}
 
+func rankStore(con *sql.DB, dbp string, rows []retrieve.Anchor, fetch, limit int, p retrieve.SearchParams, qvecFn func() []float64) []retrieve.Anchor {
 	if qvecFn != nil {
 		if len(rows) >= limit {
 			qvecFn = nil
