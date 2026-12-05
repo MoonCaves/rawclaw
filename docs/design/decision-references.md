@@ -716,7 +716,19 @@ QMD obtains the query embedding before starting a read transaction. Its nearest-
 
 ## Semantic search scope (#240)
 
+Knowns checks the source content hash before returning each vector hit. RawClaw hashes the same cleaned transcript representation used when embedding. AgentsView expands the ranked vector window when filtering leaves too few survivors. The SQLite rows loaded into this search bound its expansion. [Knowns source verification (MIT)](https://github.com/knowns-dev/knowns/blob/8e296e88195e8519bc132bf7ef3a00f41a6bb70d/internal/search/qdrant_validation.go#L74-L118) · [AgentsView candidate expansion (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L1562-L1606)
+
+
+OpenCrabs carries the indexed content hash with each scored candidate. Eigen validates ranked source chunks before emitting results. goRDFlib counts the offset as it iterates successful matches. [OpenCrabs ranked hash (MIT)](https://github.com/opencrabs/opencrabs/blob/30ca6ee80512685c0d434b30a97af35cfd076af8/src/memory/vector_search.rs#L129-L169) · [Eigen stale source check (MIT)](https://github.com/avifenesh/eigen/blob/c96f7e4fa49e13eace5e2324d025a1299db072c7/internal/retrieve/index.go#L293-L306) · [goRDFlib offset loop (BSD-3-Clause)](https://github.com/tggo/goRDFlib/blob/13398278639077e11ac40412eb7e58e5a177cef4/store/memory.go#L285-L302)
+
+
+
+AgentsView reads the winning message's own content, role, timestamp, project and parent session when enriching a semantic hit. RawClaw reads the same source fields along with its stable message UUID. [AgentsView semantic metadata (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2370-L2415)
+
 AgentsView joins semantic hits to source messages using both session and message identity. RawClaw applies that join to stored vectors before ranking, so a reused message row ID cannot select another session. [AgentsView SQLite message join (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2388-L2401)
+
+AgentsView retains a semantic hit's original message reference and snippet when making a search result. It limits the displayed chunk to 200 runes. RawClaw already uses the same 200-rune, tool-stripped preview beside stable message UUIDs in tag preparation. [RawClaw message preview (MIT)](https://github.com/MoonCaves/rawclaw/blob/dce96300ee3b9a19900dda615e92e955c2580807/internal/cli/cmd_tag.go#L718-L724) · [RawClaw preview size](https://github.com/MoonCaves/rawclaw/blob/dce96300ee3b9a19900dda615e92e955c2580807/internal/cli/cmd_tag.go#L22-L25) · [AgentsView semantic result fields (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/postgres/search_content_semantic.go#L41-L77) · [AgentsView snippet size](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/vector/search.go#L16-L21) · [AgentsView truncation](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/vector/search.go#L428-L435)
+
 
 
 A scoped vector search selects eligible messages before the existing cosine ranking so that many closer messages in another project cannot displace the requested project's results. It shares the metadata predicates used by keyword retrieval. [msgvault’s filtered candidate query (MIT)](https://github.com/kenn-io/msgvault/blob/1b55e46a06b6624e1640a4fec9a640450f8d619d/internal/vector/sqlitevec/backend.go#L1249-L1305) · [QMD’s consistent metadata filter across retrieval legs (MIT)](https://github.com/tobi/qmd/blob/8be0c42395c02ff73bce6d6c2e67d7905b0a771c/src/store.ts#L6967-L6972) · [grepai’s scoped cosine search (MIT)](https://github.com/yoanbernabeu/grepai/blob/9cf58bf41dcd45813ec697b2fcda43cbabb08c84/store/gob.go#L82-L108)

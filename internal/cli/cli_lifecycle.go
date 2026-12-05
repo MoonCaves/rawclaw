@@ -54,7 +54,7 @@ func runReindexVectors(ctx context.Context, w io.Writer, o *Options) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "\nSemantic index updated: +%d new vectors in %s. Run a normal search to use it (RRF-fused).\n",
+	fmt.Fprintf(w, "\nSemantic index updated: +%d new vectors in %s. Pass --vector when searching to include semantic matches.\n",
 		total, index.ConsolidatedPath())
 	return nil
 }

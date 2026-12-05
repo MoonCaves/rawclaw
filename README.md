@@ -165,19 +165,19 @@ For concurrency behavior and search latency under concurrent background writers,
 
 ### Optional semantic search — bring your own embedder
 
-RawClaw is **keyword-only out of the box** — no LLM, no model, no API key; that is the whole product. Semantic search is an opt-in upgrade: point one environment variable at any embeddings endpoint, and RawClaw reciprocal-rank-fuses vector hits with the keyword hits, so a paraphrase whose words never literally appear still finds the right conversation.
+RawClaw is **keyword-only out of the box** — no LLM, no model, no API key; that is the whole product. Semantic search is an opt-in upgrade: configure an embeddings endpoint and pass `--vector`, and RawClaw reciprocal-rank-fuses vector hits with the keyword hits, so a paraphrase whose words never literally appear still finds the right conversation.
 
 ```bash
 export RAWCLAW_EMBED_ENDPOINT=http://localhost:11434/api/embeddings   # any local Ollama
 export RAWCLAW_EMBED_MODEL=nomic-embed-text
 rawclaw --reindex-vectors          # embed your history once (incremental, resumable)
-rawclaw "monthly billing for the paid tier"   # now lexical + semantic, fused
+rawclaw "monthly billing for the paid tier" --vector   # lexical + semantic, fused
 ```
 
 - **Local, fully private:** Ollama — no API key, nothing leaves your machine.
 - **Hosted:** OpenAI, Voyage, or any OpenAI-compatible gateway (`RAWCLAW_EMBED_WIRE=openai` + `RAWCLAW_EMBED_KEY`).
 
-Vectors live as BLOBs in the same single on-disk store a search reads, alongside the keyword index; cosine scoring and fusion run in pure Go — no LLM, no extra service, no numpy, no GPU. Unset the env (or pass `--no-vector`) and you're back to byte-identical keyword search.
+Vectors live as BLOBs in the same single on-disk store a search reads, alongside the keyword index; cosine scoring and fusion run in pure Go — no LLM, no extra service, no numpy, no GPU. Searches use keywords by default, including when an endpoint is configured.
 
 ### Topic tags and routine verdicts — where the conversation pivoted
 

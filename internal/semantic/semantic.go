@@ -31,6 +31,7 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/parse"
 	"github.com/MoonCaves/rawclaw/internal/retrieve"
 	"github.com/MoonCaves/rawclaw/internal/store"
+	"github.com/MoonCaves/rawclaw/internal/text"
 )
 
 // MinChars skips trivial messages (greetings, acks).
@@ -41,12 +42,8 @@ const RRFConstant = 60
 
 // VecHit is one vector-KNN anchor: id, session_id, iso, parent, dist.
 type VecHit struct {
-	ID            int
-	SessionID     string
-	ISO           string
-	Parent        string
-	OnlyCopySince float64 // sessions.only_copy_since (0 when NULL); carried so a vector-only hit on an only-copy session keeps the flag
-	Dist          float64 // cosine similarity (higher = nearer)
+	store.SearchAnchor
+	Dist float64 // cosine similarity (higher = nearer)
 }
 
 // packVec encodes a float vector as little-endian float32 bytes. Stored values
@@ -307,6 +304,7 @@ type ranked struct {
 	sim   float64
 	msgID int
 	sid   string
+	hash  string
 }
 
 type rankedHeap []ranked
@@ -395,7 +393,7 @@ func knn(qvec []float64, rows []store.VecRow, k int) []ranked {
 		if vn == 0 {
 			vn = 1.0
 		}
-		candidate := ranked{sim: dot / (qn * vn), msgID: r.MsgID, sid: r.SessionID}
+		candidate := ranked{sim: dot / (qn * vn), msgID: r.MsgID, sid: r.SessionID, hash: r.ContentHash}
 		if len(out) < k {
 			heap.Push(&out, candidate)
 		} else if rankedBefore(candidate, out[0]) {
@@ -435,27 +433,39 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 		return []VecHit{}
 	}
 
-	cand := knn(qvec, stored, k*3)
-	out := make([]VecHit, 0, min(k, len(cand)))
-	for _, c := range cand {
-		iso, parent, isSub, onlyCopy, ok := store.MessageMeta(tx.QueryRow, c.msgID)
-		if !ok { // churned / gone row
-			continue
+	// AgentsView expands the candidate window when validation leaves too few live hits.
+	window := min(k*3, len(stored))
+	out := make([]VecHit, 0, min(k, len(stored)))
+	for {
+		out = out[:0]
+		skipped := 0
+		for _, c := range knn(qvec, stored, window) {
+			a, ok := store.MessageMeta(tx.QueryRow, c.msgID)
+			if !ok || a.UUID == "" {
+				continue
+			}
+			if a.IsSubagent && !f.IncludeSubagents {
+				continue
+			}
+			body, _ := cleanCandidate(a.Content)
+			if contentHash(body) != c.hash {
+				continue
+			}
+			if skipped < f.Offset {
+				skipped++
+				continue
+			}
+			a.Snippet = text.CapRunes(body, 200)
+			a.Content = ""
+			out = append(out, VecHit{SearchAnchor: a, Dist: c.sim})
+			if len(out) == k {
+				break
+			}
 		}
-		if isSub && !f.IncludeSubagents {
-			continue
-		}
-		out = append(out, VecHit{
-			ID:            c.msgID,
-			SessionID:     c.sid,
-			ISO:           iso,
-			Parent:        parent,
-			OnlyCopySince: onlyCopy, // 0 when NULL (present)
-			Dist:          c.sim,
-		})
-		if len(out) >= k {
+		if len(out) == k || window == len(stored) {
 			break
 		}
+		window = min(window*2, len(stored))
 	}
 	if err := tx.Commit(); err != nil {
 		return []VecHit{}
@@ -479,17 +489,11 @@ func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, f sto
 	for rank, v := range vhits {
 		score[v.ID] += 1.0 / float64(RRFConstant+rank+1)
 		if _, ok := rowmap[v.ID]; !ok {
-			// Vector-only synthesized anchor (Role empty, Snip empty, Cov 0).
-			// Carry only_copy_since so an only-copy session matched only by
-			// vector still surfaces the flag (a keyword-also-hit keeps its own
-			// Anchor, which already carries it — that branch is untouched).
 			rowmap[v.ID] = retrieve.Anchor{
-				ID:            v.ID,
-				SessionID:     v.SessionID,
-				ISO:           v.ISO,
-				Parent:        v.Parent,
+				ID: v.ID, UUID: v.UUID, SessionID: v.SessionID, Project: v.Project,
+				ISO: v.ISO, Role: v.Role, Parent: v.Parent, IsSubagent: v.IsSubagent,
 				OnlyCopySince: v.OnlyCopySince,
-				Cov:           0,
+				Snip:          v.Snippet,
 			}
 		}
 	}
