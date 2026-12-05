@@ -453,12 +453,14 @@ func TestSearchMissingExplicitDirValidJSON(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	var result agentproto.SearchEnvelope
-	if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
+	// As in TestSearchIncludePathSessionIDHintPreservesJSON, parse the actual
+	// emitted envelope so any prepended coaching line fails the test.
+	var env agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(out.String()), &env); err != nil {
 		t.Fatalf("invalid search JSON: %v: %s", err, out.String())
 	}
-	if len(result.Results) != 0 {
-		t.Errorf("empty directory: unexpected results: %+v", result.Results)
+	if len(env.Results) != 0 {
+		t.Errorf("empty directory: unexpected results: %+v", env.Results)
 	}
 	if !strings.Contains(errOut.String(), "No transcript history for --dir") {
 		t.Errorf("missing diagnostic: %s", errOut.String())
