@@ -193,13 +193,8 @@ func FindTranscriptDir(cwd string) string {
 			if !isDir(d) {
 				continue
 			}
-			files, _ := filepath.Glob(filepath.Join(d, "*.jsonl"))
-			slices.Sort(files)
-			for _, f := range files { // check ALL top-level files, not just first
-				rec := firstCWD(f)
-				if rec != "" && Realpath(rec) == target {
-					return d
-				}
+			if TranscriptDirHasCWD(d, func(cwd string) bool { return Realpath(cwd) == target }) {
+				return d
 			}
 		}
 
@@ -215,13 +210,8 @@ func FindTranscriptDir(cwd string) string {
 				if !isDir(d) {
 					continue
 				}
-				files, _ := filepath.Glob(filepath.Join(d, "*.jsonl"))
-				slices.Sort(files)
-				for _, f := range files {
-					rec := firstCWD(f)
-					if rec != "" && Realpath(rec) == gitRoot {
-						return d
-					}
+				if TranscriptDirHasCWD(d, func(cwd string) bool { return Realpath(cwd) == gitRoot }) {
+					return d
 				}
 			}
 			candGit := filepath.Join(root, encodePath(gitRoot))
@@ -232,6 +222,19 @@ func FindTranscriptDir(cwd string) string {
 	}
 
 	return ""
+}
+
+// TranscriptDirHasCWD reports whether any top-level transcript records a
+// working directory accepted by match.
+func TranscriptDirHasCWD(tdir string, match func(string) bool) bool {
+	files, _ := filepath.Glob(filepath.Join(tdir, "*.jsonl"))
+	slices.Sort(files)
+	for _, f := range files {
+		if cwd := firstCWD(f); cwd != "" && match(cwd) {
+			return true
+		}
+	}
+	return false
 }
 
 // GitCommonRoot returns the root directory of the repository enclosing dir,
