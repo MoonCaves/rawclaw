@@ -19,6 +19,7 @@ import (
 // 4. Subsequent turns (invocationNum > 0) are suppressed (silent exit 0).
 // 5. Eject removes the hook script and rawclaw config while preserving sibling entries.
 func TestJourney_AntigravitySetupHermeticEndToEnd(t *testing.T) {
+	realBinary := buildHookCatalogRawclaw(t)
 	sandbox := t.TempDir()
 	claudeCfg := filepath.Join(sandbox, ".claude")
 	agHome := filepath.Join(sandbox, ".gemini", "antigravity-cli")
@@ -62,7 +63,7 @@ func TestJourney_AntigravitySetupHermeticEndToEnd(t *testing.T) {
 	}
 	stubExe := filepath.Join(stubDir, "rawclaw")
 	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$RAWCLAW_TEST_LOG\"\n"
-	if err := os.WriteFile(stubExe, []byte(stub), 0o755); err != nil {
+	if err := os.WriteFile(stubExe, []byte(hookCatalogStub(realBinary, stub)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	logPath := filepath.Join(sandbox, "calls.log")

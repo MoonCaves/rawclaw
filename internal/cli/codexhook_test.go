@@ -74,7 +74,7 @@ func TestCodexPrimeScript_EmitsValidHookJSON(t *testing.T) {
 	// Stub `rawclaw` on PATH so the generated hook's binary-resolution fallback
 	// succeeds without depending on this machine's installed binary.
 	stubDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), "#!/bin/sh\nexit 0\n")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// Render the template with an empty baked path so resolution falls through
