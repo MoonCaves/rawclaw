@@ -12,6 +12,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- Overlapping ingest hooks now initialize a shared cache atomically. Ingest also repairs stale substring-index rows left by earlier competing rebuilds.
+
 - `topics --session` reports a database error when saved topics cannot be read. A project that has never stored topics still returns an empty result.
 - RawClaw now finds Hermes sessions that have no recorded working directory, including when you look them up by session ID.
 - Include the existing Hermes adapter in the shared `--source` help roster.

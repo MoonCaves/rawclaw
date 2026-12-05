@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -315,31 +316,47 @@ func cacheHome() string {
 	return filepath.Join(home, ".cache")
 }
 
-// Rebuild drops and recreates the full schema + FTS, then stamps the version.
+// Rebuild replaces an obsolete schema and its search indexes atomically.
+// A peer may have already migrated and indexed data while this opener waited.
 func Rebuild(con *sql.DB) error {
-	if _, err := con.Exec(dropSQL); err != nil {
+	ctx := context.Background()
+	conn, err := con.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("begin schema rebuild: %w", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "ROLLBACK") }()
+	var version string
+	if err := conn.QueryRowContext(ctx, "SELECT value FROM meta WHERE key='schema_version' AND value=?", strconv.Itoa(SchemaVersion)).Scan(&version); err == nil {
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, dropSQL); err != nil {
 		return fmt.Errorf("rebuild drop: %w", err)
 	}
-	if _, err := con.Exec(Schema); err != nil {
+	if _, err := conn.ExecContext(ctx, Schema); err != nil {
 		return fmt.Errorf("rebuild schema: %w", err)
 	}
-	if _, err := con.Exec(FTSSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, FTSSQL); err != nil {
 		return fmt.Errorf("rebuild fts: %w", err)
 	}
 	// The substring index is part of the rebuilt shape, so a fresh db carries it
 	// from the start and only an already-populated db needs the migration.
-	if _, err := con.Exec(TrigramSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, TrigramSQL); err != nil {
 		return fmt.Errorf("rebuild trigram fts: %w", err)
 	}
 	// The exact-token index is part of the rebuilt shape.
-	if _, err := con.Exec(ExactSQL); err != nil {
+	if _, err := conn.ExecContext(ctx, ExactSQL); err != nil {
 		return fmt.Errorf("rebuild exact fts: %w", err)
 	}
-	_, err := con.Exec("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", strconv.Itoa(SchemaVersion))
+	_, err = conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", strconv.Itoa(SchemaVersion))
 	if err != nil {
 		return fmt.Errorf("rebuild stamp version: %w", err)
 	}
-	return nil
+	_, err = conn.ExecContext(ctx, "COMMIT")
+	return err
 }
 
 // policy: 2026-09-04 mmap 0x7fff0000 = SQLite ceiling see docs/design/decision-references.md#D2

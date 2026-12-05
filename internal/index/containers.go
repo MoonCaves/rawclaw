@@ -328,6 +328,10 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 // left untouched (existing rows + watermark preserved), never partially
 // written.
 func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sourceID, origin string) error {
+	if err := runOnce(con, "container_fts_repair_done", repairContainerFTS); err != nil {
+		return err
+	}
+
 	onDisk := make(map[string]struct{}, len(cs))
 	for _, c := range cs {
 		onDisk[realpath(c.Path)] = struct{}{}
@@ -399,6 +403,28 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 	}
 	applyRetentionToVault(res, now, origin)
 	return nil
+}
+
+// repairContainerFTS repairs term and trigram rows left by older competing
+// schema rebuilds. The messages table and its durable retention data are
+// authoritative. The exact-token external-content index has its own migration.
+func repairContainerFTS(con *sql.DB) error {
+	tx, err := con.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`
+		DELETE FROM messages_fts WHERE rowid NOT IN (SELECT id FROM messages);
+		DELETE FROM messages_fts_trigram WHERE rowid NOT IN (SELECT id FROM messages);
+		INSERT INTO messages_fts(rowid,content) SELECT id,content FROM messages
+			WHERE NOT EXISTS (SELECT 1 FROM messages_fts WHERE messages_fts.rowid=messages.id);
+		INSERT INTO messages_fts_trigram(rowid,content) SELECT id,content FROM messages
+			WHERE NOT EXISTS (SELECT 1 FROM messages_fts_trigram WHERE messages_fts_trigram.rowid=messages.id);
+	`); err != nil {
+		return fmt.Errorf("repair container search indexes: %w", err)
+	}
+	return tx.Commit()
 }
 
 type reindexContainerParams struct {
