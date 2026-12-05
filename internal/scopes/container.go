@@ -44,7 +44,8 @@ func containerScopes(sourceID string, adapter source.Source, labelFn func(string
 	liveDBs := make(map[string]struct{}, len(cwds))
 	for _, cwd := range cwds {
 		dbp := containerDBPath(sourceID, cwd)
-		// Lifted from ProphetSe7en/qui-sync internal/core/export.go L181-L197.
+		// Lifted from ProphetSe7en/qui-sync internal/core/export.go L181-L197
+		// and camunda/camunda-platform-helm scripts/ci-result-cache/cmd/invalidate.go L92-L105.
 		// Excluded projects still count as present during orphan reconciliation.
 		liveDBs[dbp] = struct{}{}
 		if pathPred != nil && !pathPred(cwd) {
