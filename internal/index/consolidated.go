@@ -1660,6 +1660,7 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 	}
 
 	// Check the project and direct children without a recursive walk.
+	projectRoot := strings.TrimRight(paths.Realpath(cleanTDir), string(os.PathSeparator))
 	if entries, err := os.ReadDir(cleanTDir); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
@@ -1673,7 +1674,7 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 				if subEntries, err := os.ReadDir(subDir); err == nil {
 					for _, se := range subEntries {
 						if se.IsDir() && se.Name() == "subagents" && (selectedSource == "" || selectedSource == sourceClaude) {
-							missing, err := hasUnindexedSubagent(cleanTDir, filepath.Join(subDir, se.Name()), allIndexedPaths)
+							missing, err := hasUnindexedSubagent(projectRoot, filepath.Join(subDir, se.Name()), allIndexedPaths)
 							if err != nil {
 								return IndexFreshness{Reason: "read_subagents_failed"}, err
 							}
@@ -1709,7 +1710,7 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 
 // hasUnindexedSubagent checks direct transcripts and Workflow-tool agent files.
 // Like the indexer's walk, it does not follow directory symlinks.
-func hasUnindexedSubagent(projectDir, subagentsDir string, indexed map[string]bool) (bool, error) {
+func hasUnindexedSubagent(projectRoot, subagentsDir string, indexed map[string]bool) (bool, error) {
 	entries, err := os.ReadDir(subagentsDir)
 	if os.IsNotExist(err) {
 		return false, nil
@@ -1722,16 +1723,15 @@ func hasUnindexedSubagent(projectDir, subagentsDir string, indexed map[string]bo
 			if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) || !strings.HasSuffix(e.Name(), ".jsonl") {
 				continue
 			}
-			path := filepath.Join(dir, e.Name())
-			if indexed[path] {
+			rp := paths.ContainedRealpath(projectRoot, filepath.Join(dir, e.Name()))
+			if rp == "" {
 				continue
 			}
-			root := strings.TrimRight(paths.Realpath(projectDir), string(os.PathSeparator))
-			rp := paths.ContainedRealpath(root, path)
-			if rp == "" || indexed[rp] {
+			info, err := os.Stat(rp)
+			if err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			if !indexed[rp] {
 				return true
 			}
 		}
