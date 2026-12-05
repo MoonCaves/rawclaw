@@ -14,6 +14,7 @@ All notable changes to RawClaw are documented in this file.
 ### Fixed
 
 - Repeated searches reuse a Claude child transcript’s recorded working directory when the file is unchanged.
+- A keyword search of a known working project keeps an empty result when the requested path excludes its recorded directories.
 
 - A cached Claude child refreshes its workspace after the parent transcript moves projects.
 
