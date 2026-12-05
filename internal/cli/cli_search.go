@@ -409,20 +409,23 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		Oneline:          o.oneline(),
 		Exact:            o.Exact,
 	}
+	td := searchTranscriptDir(o)
+	var projectDir, transcriptDir string
+	if useProjectDirectory(o, td) {
+		projectDir = o.Dir
+	} else {
+		transcriptDir = td
+	}
 	label := ""
 	if o.ThisProject {
-		td := searchTranscriptDir(o)
 		projLabel := ""
 		if td != "" && isDir(td) {
 			projLabel = paths.ProjectLabel(td)
 		} else {
 			projLabel = filepath.Base(realpathExpand(o.Dir))
 		}
-		if useProjectDirectory(o, td) {
-			sopts.ProjectDir = o.Dir
-		} else {
-			sopts.TranscriptDir = td
-		}
+		sopts.ProjectDir = projectDir
+		sopts.TranscriptDir = transcriptDir
 		sopts.ScopeFallback = func() []view.Scope {
 			sc, _, _ := thisSearchScope(cmd.ErrOrStderr(), o, sopts.CatalogFailures)
 			return sc
@@ -450,7 +453,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	// existing answers immediately while a throttled background ingest nudge self-heals.
 	// Only explicit --reindex or explicit --dir overrides trigger synchronous refresh.
 	if o.Reindex || o.DirSet {
-		refreshThisProject(o, sopts.CatalogFailures)
+		refreshThisProject(o, projectDir, td, sopts.CatalogFailures)
 	} else {
 		refreshActiveSessions(o.currentSession())
 		td := resolveTDir(o.Dir, o.DirSet)
@@ -526,27 +529,24 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 // locked, leaves the store as it was — the search still runs, it just answers
 // from what was already folded in. The indexing run's own write-through is what
 // carries the new rows into the store.
-func refreshThisProject(o *Options, failed scopes.CatalogFailures) {
+func refreshThisProject(o *Options, projectDir, td string, failed scopes.CatalogFailures) {
 	expDir := realpathExpand(o.Dir)
 	for _, reg := range sources.Registered() {
 		if o.Source != "" && o.Source != reg.ID {
 			continue
 		}
 		if reg.ID == "claude" {
-			td := searchTranscriptDir(o)
-			if o.ThisProject || o.DirSet {
-				if useProjectDirectory(o, td) && paths.GitRoot(o.Dir) != "" {
-					for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), o.Dir) {
-						if _, _, err := scopes.Resolve(sc, false); err != nil {
-							slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
-						}
+			if (o.ThisProject || o.DirSet) && paths.GitRoot(projectDir) != "" {
+				for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), projectDir) {
+					if _, _, err := scopes.Resolve(sc, false); err != nil {
+						slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
 					}
-					continue
 				}
-			}
-			if td != "" && isDir(td) {
-				if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
-					slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
+			} else {
+				if td != "" && isDir(td) {
+					if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
+						slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
+					}
 				}
 			}
 			continue
