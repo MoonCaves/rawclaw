@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoonCaves/rawclaw/internal/archive/archivetest"
 	"github.com/MoonCaves/rawclaw/internal/index"
 	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/source"
@@ -837,5 +838,16 @@ func TestIngestCmd_HookChainDoesNotNestTheConsolidatedLock(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("ingest hook chain hung past 5s — the consolidated lock nested (see #4)")
+	}
+}
+
+func TestIngestCmd_ArchiveOnlyRefuses(t *testing.T) {
+	archivetest.Setup(t, "")
+	if _, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "--reindex", archivetest.ForeignBeacon); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "ingest", archivetest.ForeignSession)
+	if err == nil || !strings.Contains(err.Error(), "refresh archived sessions with rawclaw --all --reindex") {
+		t.Fatalf("ingest archive-only session: %v, output %s", err, out)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MoonCaves/rawclaw/internal/agentproto"
+	"github.com/MoonCaves/rawclaw/internal/archive"
 	"github.com/MoonCaves/rawclaw/internal/index"
 	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/scopes"
@@ -259,6 +260,9 @@ func discoverAllIngestSources(regs []source.Registration) ([]tagSourceMatch, err
 // loop; only the consolidated-store write needs the fence, and
 // EnsureFreshContainer already provides it.
 func ingestContainerWithRetry(match tagSourceMatch) (int, error) {
+	if archive.IsCloneBacking(backingPath(match.container.Path)) {
+		return 0, errors.New("refresh archived sessions with rawclaw --all --reindex")
+	}
 	dbp := index.RefreshDBPath(
 		match.registration.ID,
 		match.container.ID,

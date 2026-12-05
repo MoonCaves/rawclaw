@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/store"
 )
 
@@ -31,6 +32,12 @@ func configPath() string {
 // rebuildable artifact: deleting it only forces a re-clone on the next verb.
 func cloneDir() string {
 	return filepath.Join(store.CacheDir(), "archive", "clone")
+}
+
+// IsCloneBacking reports whether a physical backing file belongs to the managed
+// clone, which can survive disabling or removing the archive configuration.
+func IsCloneBacking(path string) bool {
+	return paths.ContainedRealpath(paths.Realpath(cloneDir()), path) != ""
 }
 
 // readConfig loads and validates the persisted config. A missing file surfaces
