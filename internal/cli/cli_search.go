@@ -26,7 +26,7 @@ import (
 )
 
 func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool) {
-	return thisSearchScope(w, o, scopes.CatalogFailures{})
+	return thisSearchScope(w, o, nil)
 }
 
 func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
@@ -54,7 +54,7 @@ func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (sc
 // spans all; "claude"/"codex" narrows. ctx (the run's watchdog context)
 // bounds the archive enumeration's git probes.
 func allScope(ctx context.Context, source string, reindex bool, paths ...string) []view.Scope {
-	return allSearchScopes(scopes.CatalogFailures{}, ctx, source, reindex, paths...)
+	return allSearchScopes(nil, ctx, source, reindex, paths...)
 }
 
 func allSearchScopes(failed scopes.CatalogFailures, ctx context.Context, source string, reindex bool, paths ...string) []view.Scope {

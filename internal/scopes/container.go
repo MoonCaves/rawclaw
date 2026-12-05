@@ -19,12 +19,15 @@ import (
 type CatalogFailures map[string]error
 
 func (failed CatalogFailures) discover(adapter source.Source) ([]source.Container, error) {
+	if failed == nil {
+		return adapter.Discover()
+	}
 	if detailed, ok := adapter.(source.CatalogDiscoverer); ok {
 		containers, problems := detailed.DiscoverCatalog()
 		for _, problem := range problems {
 			failed[problem.Path] = problem
 		}
-		// Preserve the best-effort Source.Discover result while recording diagnostics.
+		// Lifted from thanos-io/thanos pkg/store/proxy.go L476-L496: keep the readable results after recording a store failure.
 		return containers, nil
 	}
 	return adapter.Discover()
@@ -37,7 +40,7 @@ func (failed CatalogFailures) discover(adapter source.Source) ([]source.Containe
 // nonmatching live CWDs before any per-CWD index is ensured; orphan discovery is
 // deliberately unchanged.
 func containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
-	return CatalogFailures{}.containerScopes(sourceID, adapter, labelFn, reindex, pathPreds...)
+	return CatalogFailures(nil).containerScopes(sourceID, adapter, labelFn, reindex, pathPreds...)
 }
 
 func (failed CatalogFailures) containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
@@ -94,7 +97,7 @@ func RefreshCWD(sourceID string, adapter source.Source, cwd string) {
 
 // refreshContainerCWD refreshes the index db for a given working dir and Source.
 func refreshContainerCWD(sourceID string, adapter source.Source, cwd string) {
-	CatalogFailures{}.RefreshCWD(sourceID, adapter, cwd)
+	CatalogFailures(nil).RefreshCWD(sourceID, adapter, cwd)
 }
 
 // RefreshCWD records catalog failures while refreshing this project.
