@@ -733,6 +733,8 @@ With two Hermes projects named `shared`, ordinary browse of the older project re
 
 ## Boolean operators in transcript queries
 
+LibreJustice sends a recognized Boolean query to the lexical engine. RawClaw applies that rule to an explicitly parsed FTS5 expression. [LibreJustice lexical routing (Apache-2.0)](https://github.com/librejustice/librejustice/blob/d6f0ed3d6b26194d91d654a27a92dd7943a11b51/packages/lj-api/src/search/query.rs#L20-L42)
+
 FTS5 treats uppercase AND, OR and NOT as binary operators and quoted input as a string. RawClaw masks each quoted operand before checking the surrounding query for operators. [SQLite grammar (public domain)](https://github.com/sqlite/sqlite/blob/49ddb711209327dbbecca5e57112245379470223/ext/fts5/fts5parse.y#L115-L123) · [SQLite quoted-token parser](https://github.com/sqlite/sqlite/blob/49ddb711209327dbbecca5e57112245379470223/ext/fts5/fts5_expr.c#L230-L259) · [Hecate operator masking (MIT)](https://github.com/Hecate-CTI/Hecate-Core/blob/b23cf35720a53e00a758cb747ce9d7f1a262975b/hecate_agent/core/query_validator.py#L489-L499) · [OpenAlex Boolean detection (MIT)](https://github.com/ourresearch/openalex-elastic-api/blob/fb915e40b1aef9f5e7cbcb119a32a526d081cb4a/core/search.py#L2048-L2058)
 
 ## Exact transcript search

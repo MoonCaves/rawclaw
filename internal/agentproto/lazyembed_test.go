@@ -143,6 +143,12 @@ func TestSearchSkipsEmbeddingWhenLexicalLimitIsFull(t *testing.T) {
 	if len(exact.Results) != 0 || emb.calls != 0 {
 		t.Fatalf("exact miss returned %d results and made %d embedding calls", len(exact.Results), emb.calls)
 	}
+	for _, term := range []string{"lexical AND absent", "lexical NOT lexical", "absent OR invisible"} {
+		result := Search(term, scope, SearchOpts{Limit: 5}, emb)
+		if len(result.Results) != 0 || emb.calls != 0 {
+			t.Fatalf("boolean query %q returned %d results and made %d embedding calls", term, len(result.Results), emb.calls)
+		}
+	}
 	Search("absent phrase", scope, SearchOpts{Limit: 5}, emb)
 	if emb.calls != 1 {
 		t.Fatalf("ordinary miss made %d embedding calls, want 1", emb.calls)
