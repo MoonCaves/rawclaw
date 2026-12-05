@@ -1,4 +1,4 @@
-// URI construction and the empty-file journal check are adapted from Leafwiki.
+// The empty-file journal check is adapted from Leafwiki.
 // Copyright (c) 2025 perber. MIT license, reproduced in LICENSE.
 package store
 
@@ -43,22 +43,25 @@ func CheckRecoveryFiles(path string) error {
 	if info == nil || info.Size() == 0 {
 		return checkOrphanJournals(path)
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	name := filepath.ToSlash(abs)
-	if !strings.HasPrefix(name, "/") {
-		name = "/" + name
-	}
-	u := url.URL{Scheme: "file", Path: name, RawQuery: "mode=ro&immutable=1"}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", sqliteFileURI(path, "mode=ro&immutable=1"))
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	var pages int64
 	return db.QueryRow("PRAGMA page_count").Scan(&pages)
+}
+
+// Lifted from aldinokemal/go-whatsapp-web-multidevice src/pkg/sqlite/uri.go L19-L32
+// @aca211fbd873fca4eb47b30010ec46b53185dbec, Copyright (c) 2022 Aldino Kemal (MIT).
+// rawclaw: the caller passes its own SQLite options. Keep relative names relative
+// and use an empty authority for absolute paths, including UNC shares.
+func sqliteFileURI(path, query string) string {
+	fileURL := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: query}
+	if !strings.HasPrefix(fileURL.Path, "/") {
+		fileURL.Opaque = fileURL.EscapedPath()
+	}
+	return fileURL.String()
 }
 
 // recoveryConnector follows database/sql's dsnConnector. The preflight runs
