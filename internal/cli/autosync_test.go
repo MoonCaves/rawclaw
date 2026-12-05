@@ -252,10 +252,8 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if child.ProcessState == nil {
-			_ = child.Process.Kill()
-			_ = child.Wait()
-		}
+		_ = child.Process.Kill()
+		_ = child.Wait()
 	})
 	if err := guard.Close(); err != nil {
 		t.Fatal(err)

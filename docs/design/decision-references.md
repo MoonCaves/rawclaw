@@ -84,11 +84,17 @@ A foreground trigger checks the existing five-minute token, obtains a nonblockin
 - The detached read-triggered synchronizer in ctx-optimize uses a per-store `.autosync.lock`. RawClaw places that name in its existing archive state directory beside the transfer lock. [muthuishere/ctx-optimize name and path](https://github.com/muthuishere/ctx-optimize/blob/91fa9d74b53e4f3ba04054bcc147ea2f3d14cb3c/internal/app/autosync.go#L95-L112) · [Filename](https://github.com/muthuishere/ctx-optimize/blob/91fa9d74b53e4f3ba04054bcc147ea2f3d14cb3c/internal/app/autosync.go#L23-L29) · [MIT license](https://github.com/muthuishere/ctx-optimize/blob/91fa9d74b53e4f3ba04054bcc147ea2f3d14cb3c/LICENSE)
 - The native contender test follows Kubetail’s killed-holder sequence: observe readiness, probe while held, kill and wait, then reacquire. It holds a separate input-pipe writer until after waiting for the worker and tests the grandchild's liveness through that pipe. [kubetail-org/kubetail test](https://github.com/kubetail-org/kubetail/blob/73eb1a148ccae0971c7f32b48e373689176dcbfe/apps/desktop/sidecar/internal/lib/filelock/filelock_test.go#L73-L104) · [Apache-2.0 license](https://github.com/kubetail-org/kubetail/blob/73eb1a148ccae0971c7f32b48e373689176dcbfe/LICENSE) · [Daedalus pipe ownership across Wait](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/native.go#L197-L226) · [Go's live pipe-reader check](https://github.com/golang/go/blob/9f5405cb10388d27afa4b6c774bca19017a64c3a/src/os/exec/exec_test.go#L968-L981)
 
-Daedalus license for the adapted handoff ([upstream MIT](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/LICENSE))
+MIT notices for the adapted lock operations ([Daedalus license](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/LICENSE))
 
 > MIT License
 >
 > Copyright (c) 2026 Aleksandr Tikhonov
+>
+> Copyright (c) 2025 Beads Contributors
+>
+> Copyright (c) 2026 David Mzareulyan
+>
+> Copyright (c) 2026 Muthukumaran Navaneethakrishnan
 >
 > Permission is hereby granted, free of charge, to any person obtaining a copy
 > of this software and associated documentation files (the "Software"), to deal
