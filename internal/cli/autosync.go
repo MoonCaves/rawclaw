@@ -59,7 +59,7 @@ func maybeAutosync() {
 	if !archive.AutosyncDue(time.Now()) {
 		return
 	}
-	lockPath := filepath.Join(filepath.Dir(autosyncLogPath()), "autosync.lock")
+	lockPath := archive.AutosyncLockPath()
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
 		return
 	}
@@ -108,6 +108,7 @@ func spawnAutosyncChild(guard *os.File) {
 	if err := passAutosyncLock(cmd, guard); err != nil {
 		return
 	}
+	cmd.Stdin = nil
 	cmd.Stdout = logf
 	cmd.Stderr = logf
 	if err := cmd.Start(); err != nil {

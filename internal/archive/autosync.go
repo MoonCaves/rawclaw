@@ -63,6 +63,12 @@ func AcquireAutosyncToken(now time.Time) bool {
 	return true
 }
 
+// AutosyncLockPath is the worker lifetime lock beside the archive transfer lock.
+// The per-store filename follows muthuishere/ctx-optimize internal/app/autosync.go.
+func AutosyncLockPath() string {
+	return filepath.Join(store.CacheDir(), "archive", ".autosync.lock")
+}
+
 // AutosyncLogPath is <state-dir>/archive/autosync.log — where the detached
 // sync child's output lands (its receipt trail). The spawner redirects the
 // child's stdout+stderr here; nothing is ever written to the invoking
