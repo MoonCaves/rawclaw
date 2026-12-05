@@ -738,3 +738,64 @@ func TestCheckProjectFreshness_CrossWorktree_DoesNotPolluteOrInvalidate(t *testi
 		t.Fatalf("Cross-worktree pollution bug: wt1 falsely marked stale due to wt2 deletion: %+v", fresh1After)
 	}
 }
+
+func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
+	isolateCache(t)
+	con, _ := openTestDB(t)
+	project := realpath(t.TempDir())
+	subagents := filepath.Join(project, "session", "subagents")
+	if err := os.MkdirAll(subagents, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	transcript := filepath.Join(subagents, "agent-1234abcd.jsonl")
+	if err := os.WriteFile(transcript, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(source, reason string) {
+		t.Helper()
+		f, err := CheckProjectFreshness(con, "project", project, source)
+		if err != nil || f.Fresh != (reason == "") || f.Reason != reason {
+			t.Fatalf("source %q: got %+v, %v; want reason %q", source, f, err, reason)
+		}
+	}
+	check("claude", "unindexed_transcripts_exist")
+	check("codex", "")
+	if err := os.Remove(transcript); err != nil {
+		t.Fatal(err)
+	}
+	external := filepath.Join(t.TempDir(), "foreign.jsonl")
+	if err := os.WriteFile(external, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, transcript); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "")
+	if err := os.Remove(transcript); err != nil {
+		t.Fatal(err)
+	}
+	internal := filepath.Join(project, "stored-transcript")
+	writeJSONL(t, internal, `{"type":"user","uuid":"9f3e1c25-1111-2222-3333-444455556666","timestamp":"2026-08-20T12:00:00Z","message":{"role":"user","content":"nestedsubagentdiscoveryterm"}}`)
+	if err := os.Symlink(internal, transcript); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "unindexed_transcripts_exist")
+	if err := UpdateIndex(con, project); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "")
+
+	// A run directory need not start with the commonly used wf_ prefix.
+	run := filepath.Join(subagents, "workflows", "review-run")
+	if err := os.MkdirAll(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONL(t, filepath.Join(run, "agent-workflow.jsonl"), `{"type":"user","uuid":"9f3e1c25-1111-2222-3333-444455556666","timestamp":"2026-08-20T12:00:00Z","message":{"role":"user","content":"workflow transcript"}}`)
+	check("claude", "unindexed_transcripts_exist")
+	check("codex", "")
+	if err := UpdateIndex(con, project); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "")
+}

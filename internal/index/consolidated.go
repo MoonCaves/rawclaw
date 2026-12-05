@@ -1659,7 +1659,8 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 		return IndexFreshness{Fresh: false, Reason: "iterate_file_index_failed"}, err
 	}
 
-	// Check top-level transcript directory entries in O(1) without recursive walk
+	// Check the project and direct children without a recursive walk.
+	projectRoot := strings.TrimRight(paths.Realpath(cleanTDir), string(os.PathSeparator))
 	if entries, err := os.ReadDir(cleanTDir); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
@@ -1672,6 +1673,15 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 				subDir := filepath.Join(cleanTDir, e.Name())
 				if subEntries, err := os.ReadDir(subDir); err == nil {
 					for _, se := range subEntries {
+						if se.IsDir() && se.Name() == "subagents" && (selectedSource == "" || selectedSource == sourceClaude) {
+							missing, err := hasUnindexedSubagent(projectRoot, filepath.Join(subDir, se.Name()), allIndexedPaths)
+							if err != nil {
+								return IndexFreshness{Reason: "read_subagents_failed"}, err
+							}
+							if missing {
+								return IndexFreshness{Fresh: false, Reason: "unindexed_transcripts_exist"}, nil
+							}
+						}
 						if !se.IsDir() && strings.HasSuffix(se.Name(), ".jsonl") {
 							full := filepath.Clean(filepath.Join(subDir, se.Name()))
 							if !allIndexedPaths[full] {
@@ -1696,6 +1706,65 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 	}
 
 	return IndexFreshness{Fresh: true}, nil
+}
+
+// hasUnindexedSubagent checks direct transcripts and Workflow-tool agent files.
+// Like the indexer's walk, it does not follow directory symlinks.
+func hasUnindexedSubagent(projectRoot, subagentsDir string, indexed map[string]bool) (bool, error) {
+	entries, err := os.ReadDir(subagentsDir)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	unindexed := func(dir string, entries []os.DirEntry, prefix string) bool {
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasPrefix(e.Name(), prefix) || !strings.HasSuffix(e.Name(), ".jsonl") {
+				continue
+			}
+			rp := paths.ContainedRealpath(projectRoot, filepath.Join(dir, e.Name()))
+			if rp == "" {
+				continue
+			}
+			info, err := os.Stat(rp)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			if !indexed[rp] {
+				return true
+			}
+		}
+		return false
+	}
+	if unindexed(subagentsDir, entries, "") {
+		return true, nil
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Name() != "workflows" {
+			continue
+		}
+		workflows := filepath.Join(subagentsDir, entry.Name())
+		runs, err := os.ReadDir(workflows)
+		if err != nil {
+			return false, err
+		}
+		for _, run := range runs {
+			// Entire uses the directory entry to exclude symlinked run directories.
+			if !run.IsDir() {
+				continue
+			}
+			dir := filepath.Join(workflows, run.Name())
+			files, err := os.ReadDir(dir)
+			if err != nil {
+				return false, err
+			}
+			if unindexed(dir, files, "agent-") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func checkPiContainerFreshness(tdir string, allIndexedPaths map[string]bool) bool {
