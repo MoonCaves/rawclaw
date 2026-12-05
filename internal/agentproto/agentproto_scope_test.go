@@ -251,3 +251,25 @@ func TestSearchPrefixAndPath(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchOffsetAcrossProjectStores(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	left, right := t.TempDir(), t.TempDir()
+	writeRichSession(t, left, "11111111aaaa", "2026-06-01", []msgSpec{{role: "user", uuid: "11111111bbbb", content: "saffron compass"}})
+	writeRichSession(t, right, "22222222aaaa", "2026-06-02", []msgSpec{{role: "user", uuid: "22222222bbbb", content: "saffron compass"}})
+	writeRichSession(t, right, "33333333aaaa", "2026-06-03", []msgSpec{{role: "user", uuid: "33333333bbbb", content: "saffron compass"}})
+	scope := []view.Scope{{TDir: left, Project: "left"}, {TDir: right, Project: "right"}}
+	for offset, expected := range []string{"11111111aaaa", "22222222aaaa", "33333333aaaa", ""} {
+		opts := SearchOpts{Sort: "oldest", Limit: 1, Offset: offset}
+		env, anchors := SearchSelected("saffron", scope, opts, nil)
+		if expected == "" {
+			if len(env.Results) != 0 || len(anchors) != 0 {
+				t.Fatalf("offset %d returned %v, %v", offset, env.Results, anchors)
+			}
+			continue
+		}
+		if len(env.Results) != 1 || len(anchors) != 1 || env.Results[0].SessionID != expected || anchors[0].SessionID != expected {
+			t.Fatalf("offset %d expected %s, got %v, %v", offset, expected, env.Results, anchors)
+		}
+	}
+}
