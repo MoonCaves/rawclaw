@@ -6,6 +6,7 @@ package paths
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -556,7 +557,9 @@ func firstCWD(jsonlPath string) string {
 	for {
 		line, readErr := reader.ReadBytes('\n')
 		var o map[string]any
-		if len(line) > 0 && json.Unmarshal(line, &o) == nil {
+		// JSON permits Unicode escapes even in a field name.
+		possibleCWD := bytes.Contains(line, []byte(`"cwd"`)) || bytes.Contains(line, []byte(`\u`))
+		if len(line) > 0 && possibleCWD && json.Unmarshal(line, &o) == nil {
 			if cwd := LineCWD(o); cwd != "" {
 				return cwd
 			}
