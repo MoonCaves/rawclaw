@@ -305,20 +305,25 @@ func ContainedJSONL(transcriptDir string) []string {
 
 	matches := globRecursiveJSONL(transcriptDir)
 	for _, f := range matches {
-		rp := Realpath(f)
-		// Containment check: rp == join(root, relpath(rp, root)) && rp startswith root+sep.
-		// The first clause holds whenever rp is lexically under rootRP; combined with
-		// the prefix check it rejects anything whose realpath escapes the root.
-		rel, err := filepath.Rel(rootRP, rp)
-		if err != nil {
-			continue
-		}
-		reconstructed := filepath.Join(rootRP, rel)
-		if rp == reconstructed && strings.HasPrefix(rp, rootRP+string(os.PathSeparator)) {
+		if ContainedRealpath(rootRP, f) != "" {
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// ContainedRealpath returns the physical path inside a resolved transcript root,
+// or the empty string when the path escapes it.
+func ContainedRealpath(rootRP, path string) string {
+	rp := Realpath(path)
+	rel, err := filepath.Rel(rootRP, rp)
+	if err != nil {
+		return ""
+	}
+	if rp == filepath.Join(rootRP, rel) && strings.HasPrefix(rp, rootRP+string(os.PathSeparator)) {
+		return rp
+	}
+	return ""
 }
 
 // ProjectLabel returns a friendly project name = basename of the cwd recorded

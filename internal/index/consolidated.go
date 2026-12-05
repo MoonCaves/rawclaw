@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -1703,32 +1704,23 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 	return IndexFreshness{Fresh: true}, nil
 }
 
-// The Claude SDK stores direct subagent transcripts below <session>/subagents/.
+// The Claude status reader looks for regular files directly under subagents/.
+// DirFS keeps metacharacters in the project path literal.
 func hasUnindexedSubagent(projectDir, subagentsDir string, indexed map[string]bool) bool {
-	entries, err := os.ReadDir(subagentsDir)
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jsonl") {
-			continue
-		}
-		path := filepath.Join(subagentsDir, entry.Name())
+	matches, _ := fs.Glob(os.DirFS(subagentsDir), "*.jsonl")
+	root := strings.TrimRight(paths.Realpath(projectDir), string(os.PathSeparator))
+	for _, name := range matches {
+		path := filepath.Join(subagentsDir, name)
 		if indexed[path] {
 			continue
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			// Match ContainedJSONL's realpath boundary for symlinked transcripts.
-			root := strings.TrimRight(paths.Realpath(projectDir), string(os.PathSeparator))
-			if !strings.HasPrefix(paths.Realpath(path), root+string(os.PathSeparator)) {
-				continue
-			}
-			info, err := os.Stat(path)
-			if err != nil || !info.Mode().IsRegular() {
-				continue
-			}
+		rp := paths.ContainedRealpath(root, path)
+		if rp == "" || indexed[rp] {
+			continue
 		}
-		return true
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return true
+		}
 	}
 	return false
 }

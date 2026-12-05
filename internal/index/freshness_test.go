@@ -8,7 +8,6 @@ import (
 
 	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/store"
-	"github.com/MoonCaves/rawclaw/internal/store/storetest"
 )
 
 func TestCheckIndexFreshness_WatermarkAndCatalog(t *testing.T) {
@@ -741,8 +740,9 @@ func TestCheckProjectFreshness_CrossWorktree_DoesNotPolluteOrInvalidate(t *testi
 }
 
 func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
-	con, _ := storetest.NewDB(t)
-	project := t.TempDir()
+	isolateCache(t)
+	con, _ := openTestDB(t)
+	project := realpath(t.TempDir())
 	subagents := filepath.Join(project, "session", "subagents")
 	if err := os.MkdirAll(subagents, 0700); err != nil {
 		t.Fatal(err)
@@ -769,6 +769,19 @@ func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(external, transcript); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "")
+	if err := os.Remove(transcript); err != nil {
+		t.Fatal(err)
+	}
+	internal := filepath.Join(project, "stored-transcript")
+	writeJSONL(t, internal, `{"type":"user","uuid":"9f3e1c25-1111-2222-3333-444455556666","timestamp":"2026-08-20T12:00:00Z","message":{"role":"user","content":"nestedsubagentdiscoveryterm"}}`)
+	if err := os.Symlink(internal, transcript); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "unindexed_transcripts_exist")
+	if err := UpdateIndex(con, project); err != nil {
 		t.Fatal(err)
 	}
 	check("claude", "")
