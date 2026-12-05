@@ -409,11 +409,11 @@ func ensureContainerSchema(con *sql.DB, sourceID string) error {
 	if _, err := con.Exec(store.FTSSQL); err != nil {
 		return fmt.Errorf("restore word-index triggers: %w", err)
 	}
-	return runOnce(con, "container_fts_repair_done", repairContainerFTS)
+	return runOnce(con, "fts_backfilled_v1", repairContainerFTS)
 }
 
-// repairContainerFTS restores search triggers and reconciles each full-text
-// index with the messages retained after older competing schema rebuilds.
+// repairContainerFTS reconciles each full-text index with the messages retained
+// after older competing schema rebuilds.
 func repairContainerFTS(con *sql.DB) error {
 	tx, err := con.Begin()
 	if err != nil {
