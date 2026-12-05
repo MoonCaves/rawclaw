@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -78,6 +79,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		storeName   = StoreConsolidated
 		storeNote   string
 		pathNoMatch bool
+		pageOffset  int
 	)
 
 	if scope == nil {
@@ -100,6 +102,12 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 				if len(scope) == 0 {
 					pathNoMatch = opts.IncludePath != ""
 				}
+			}
+			pageOffset = max(p.Offset, 0)
+			p.Offset = 0
+			fetch += pageOffset
+			if fetch < 0 {
+				fetch = math.MaxInt
 			}
 			cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, limit, p, qvecFn)
 		}
@@ -142,6 +150,8 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		picked = append(picked, r)
 	}
 
+	start := min(pageOffset, len(all))
+	all, picked = all[start:], picked[start:]
 	results := all
 	truncated := false
 	if limit >= 0 && len(all) > limit {
