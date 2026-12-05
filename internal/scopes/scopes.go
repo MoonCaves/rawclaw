@@ -169,6 +169,9 @@ func orphanClaudeScopes(liveDBs map[string]struct{}) []view.Scope {
 		if strings.HasPrefix(base, "opencode-") {
 			continue // opencode dbs are enumerated + reconciled by OpenCode()
 		}
+		if strings.HasPrefix(base, "hermes-") {
+			continue // Hermes caches belong to the Hermes container source.
+		}
 		if strings.HasPrefix(base, index.ArchiveDBPrefix) {
 			continue // archive-replica dbs are enumerated by Archive(); their
 			// live source is the clone's machine dir, never an orphaned project

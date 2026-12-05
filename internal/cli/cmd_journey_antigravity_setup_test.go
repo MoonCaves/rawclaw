@@ -163,7 +163,12 @@ func TestJourney_AntigravitySetupHermeticEndToEnd(t *testing.T) {
 	}
 
 	// 5. Execute on invocationNum 1 -> assert silent exit 0 (empty stdout)
-	cmdTurn2 := exec.Command(sh, scriptPath)
+	installed, err := os.ReadFile(scriptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Join the second detached ingest before removing the temporary home.
+	cmdTurn2 := exec.Command(sh, "-c", "trap 'wait' 0\n"+string(installed))
 	cmdTurn2.Env = hookEnv
 	cmdTurn2.Stdin = strings.NewReader(`{
 		"conversationId": "` + sessionID + `",
