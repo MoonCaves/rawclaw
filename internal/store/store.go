@@ -348,11 +348,11 @@ func EnsureBaseSchema(con *sql.DB, allowReplace bool) error {
 		return nil
 	}
 	if !allowReplace {
-		var hasTables bool
-		if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name != 'meta')").Scan(&hasTables); err != nil {
+		var tableCount int
+		if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name != 'meta' AND name NOT LIKE 'sqlite_%'").Scan(&tableCount); err != nil {
 			return err
 		}
-		if hasTables {
+		if tableCount > 0 {
 			return errors.New("cannot replace an existing index schema with incomplete source inputs")
 		}
 	}
