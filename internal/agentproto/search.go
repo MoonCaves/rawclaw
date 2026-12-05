@@ -59,7 +59,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 	}
 
 	var qvecFn func() []float64
-	if embedder != nil && opts.Sort == "" && !opts.Exact {
+	if embedder != nil && opts.Sort == "" && !opts.Exact && rawMatch == "" {
 		var (
 			once sync.Once
 			vec  []float64
