@@ -784,8 +784,12 @@ func TestVecKNNFiltersBeforeTopK(t *testing.T) {
 	if _, err := VecIndex(context.Background(), con, emb, 0); err != nil {
 		t.Fatal(err)
 	}
+	// Reindexing can reuse a numeric message ID from a different session.
+	if err := store.VecUpsert(con, "previous-session", contentHash(target), id, 2, packVec([]float64{1, 0})); err != nil {
+		t.Fatal(err)
+	}
 	hits := VecKNN(con, []float64{1, 0}, 1, store.Filter{Projects: []string{"target"}})
-	if len(hits) != 1 || hits[0].ID != id {
+	if len(hits) != 1 || hits[0].ID != id || hits[0].SessionID != "selected" {
 		t.Fatalf("top scoped hit = %+v", hits)
 	}
 }

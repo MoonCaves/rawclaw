@@ -704,6 +704,9 @@ QMD obtains the query embedding before starting a read transaction. Its nearest-
 
 ## Semantic search scope (#240)
 
+AgentsView joins semantic hits to source messages using both session and message identity. RawClaw applies that join to stored vectors before ranking, so a reused message row ID cannot select another session. [AgentsView SQLite message join (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2388-L2401)
+
+
 A scoped vector search selects eligible messages before the existing cosine ranking so that many closer messages in another project cannot displace the requested project's results. It shares the metadata predicates used by keyword retrieval. [msgvault’s filtered candidate query (MIT)](https://github.com/kenn-io/msgvault/blob/1b55e46a06b6624e1640a4fec9a640450f8d619d/internal/vector/sqlitevec/backend.go#L1249-L1305) · [QMD’s consistent metadata filter across retrieval legs (MIT)](https://github.com/tobi/qmd/blob/8be0c42395c02ff73bce6d6c2e67d7905b0a771c/src/store.ts#L6967-L6972) · [grepai’s scoped cosine search (MIT)](https://github.com/yoanbernabeu/grepai/blob/9cf58bf41dcd45813ec697b2fcda43cbabb08c84/store/gob.go#L82-L108)
 
 For an unfiltered request the SQL contains no optional WHERE clause. The SQLite implementation in afrog uses the same conditional construction. [Optional SQLite conditions (MIT)](https://github.com/zan8in/afrog/blob/1060950236c0c1724dba06502ece4c7af37feb5f/pkg/db/sqlite/passive.go#L308-L311)
