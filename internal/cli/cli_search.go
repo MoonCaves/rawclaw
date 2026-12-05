@@ -23,6 +23,7 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/store"
 	"github.com/MoonCaves/rawclaw/internal/timefmt"
 	"github.com/MoonCaves/rawclaw/internal/view"
+	"github.com/spf13/cobra"
 )
 
 func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool) {
@@ -318,7 +319,9 @@ func browseScopeJSON(o *Options, projects int, rows []view.BrowseAllRow, stale b
 }
 
 // runSearch dispatches a query to the FALLBACK / BRIEF / DISCOVERY shapes.
-func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) error {
+func runSearch(cmd *cobra.Command, o *Options, args []string) error {
+	w := cmd.OutOrStdout()
+	ctx := cmd.Context()
 	q := strings.Join(args, " ")
 	ftsExpr, usedOps := query.BooleanToFTS5(q)
 	rawMatch := ""
@@ -399,7 +402,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 		}
 		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
-			sc, _, _ := thisScope(w, o)
+			sc, _, _ := thisScope(cmd.ErrOrStderr(), o)
 			return sc
 		}
 		if projLabel != "" {
