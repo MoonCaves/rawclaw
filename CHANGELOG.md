@@ -16,6 +16,8 @@ All notable changes to RawClaw are documented in this file.
 
 - A debug search that ranks messages with reciprocal rank fusion now reports that method and its calculated JSON score.
 
+- Debug search uses the requested source and project and explains one selected message per session lineage.
+
 - Upgrading an obsolete project index preserves its cached sessions and schema version when a listed transcript cannot be read. Restoring the transcript allows the next rebuild to finish.
 - Forced recovery of a damaged project index now preserves the original when a transcript cannot be read. Searches and consolidation also preserve SQLite journals alongside a damaged database header.
 

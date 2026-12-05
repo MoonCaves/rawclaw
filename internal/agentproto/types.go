@@ -145,6 +145,7 @@ type ReadResult struct {
 
 // SearchOpts groups the optional search filters.
 type SearchOpts struct {
+	Explain          bool
 	Limit            int
 	Offset           int
 	Role             string

@@ -211,9 +211,9 @@ func TestDebugSearchFlagRoutes(t *testing.T) {
 	t.Parallel()
 
 	cmd := NewRootCmd(BuildInfo{})
-	var out, errb bytes.Buffer
+	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetErr(&errb)
+	cmd.SetErr(&out)
 	// Empty temp dir → no encoded transcript dir → "No transcript history" hint.
 	cmd.SetArgs([]string{"--debug-search", "--this-project", "--dir", t.TempDir(), "needle"})
 	if err := cmd.Execute(); err != nil {

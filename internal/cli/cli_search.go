@@ -345,10 +345,6 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	if usedOps {
 		rawMatch = ftsExpr // no operators → leave empty for the plain search path
 	}
-	var ppred func(cwd string) bool
-	if o.IncludePath != "" || o.ExcludePath != "" {
-		ppred = query.PathPredicate(o.IncludePath, o.ExcludePath)
-	}
 	p := o.params(rawMatch)
 
 	// FTS5 absent → linear fallback (this project, flat). Rarely taken in practice.
@@ -376,12 +372,6 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		return nil
 	}
 
-	// DEBUG-SEARCH — read-only scoring explainer (LLM-free). Composes with --json
-	// and --this-project; a pure output mode, no behavior change to the ranking.
-	if o.DebugSearch {
-		return runDebugSearch(w, o, q, p, ppred)
-	}
-
 	// DEFAULT (agent envelope) — a bare `rawclaw "query"` IS the search:
 	// ranked refs + never-silent envelope. Search is the default verb.
 	// Org-wide unless --this-project. Path include/exclude is applied inside
@@ -392,6 +382,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	// build a scope list it would never use costs seconds of directory walking and
 	// git probing. The function is called only if the store cannot answer.
 	sopts := agentproto.SearchOpts{
+		Explain:          o.DebugSearch,
 		CatalogFailures:  make(scopes.CatalogFailures),
 		Limit:            o.Limit,
 		Offset:           o.Offset,
@@ -493,6 +484,11 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		}
 	}
 
+	if o.DebugSearch {
+		_, picked := agentproto.SearchSelected(q, scope, sopts, emb)
+		return runDebugSearch(w, o, picked)
+	}
+
 	if o.JSON {
 		env := agentproto.Search(q, scope, sopts, emb)
 		if indexStale {
@@ -555,39 +551,19 @@ func refreshThisProject(o *Options, projectDir, td string, failed scopes.Catalog
 	}
 }
 
-// runDebugSearch handles the --debug-search shape: a read-only LLM-free scoring
-// explainer. It runs the SAME ranking as a normal search (retrieve.SearchExplained
-// is byte-identical to retrieve.Search) and renders a per-hit breakdown. Single
-// project under --this-project; otherwise it loops per-project dbp exactly like
-// the cross-project search path, merging the parallel (hits, explains) slices in
-// lockstep so explains[i] keeps describing hits[i]. Composes with --json.
-func runDebugSearch(w io.Writer, o *Options, q string, p retrieve.SearchParams, ppred func(cwd string) bool) error {
-	var hits []retrieve.Hit
-	var explains []retrieve.ScoreExplain
-
-	if o.ThisProject {
-		_, td, ok := thisScope(w, o)
-		if !ok {
-			return nil
-		}
-		dbp, _, _, err := index.EnsureIndexed(td, o.Reindex)
-		if err != nil {
-			return fmt.Errorf("debug-search ensure-indexed: %w", err)
-		}
-		hits, explains = retrieve.SearchExplained(dbp, q, o.Limit, p)
-	} else {
-		for _, d := range paths.AllProjectDirs() {
-			if ppred != nil && !ppred(paths.ProjectCWD(d)) {
-				continue
-			}
-			dbp, _, _, err := index.EnsureIndexed(d, false)
-			if err != nil {
-				continue
-			}
-			h, ex := retrieve.SearchExplained(dbp, q, o.Limit, p)
-			// Append in lockstep so explains[i] keeps explaining hits[i].
-			hits = append(hits, h...)
-			explains = append(explains, ex...)
+// runDebugSearch renders the exact anchors selected by ordinary search.
+func runDebugSearch(w io.Writer, o *Options, picked []retrieve.Anchor) error {
+	hits := make([]retrieve.Hit, 0, len(picked))
+	explains := make([]retrieve.ScoreExplain, len(picked))
+	for i, row := range picked {
+		hits = append(hits, retrieve.Hit{
+			ISO: row.ISO, SessionID: row.SessionID, Role: row.Role,
+			IsSubagent: row.IsSubagent, Parent: row.Parent,
+			Snippet: row.Snip, Routine: row.Routine,
+		})
+		if row.Expl != nil {
+			explains[i] = *row.Expl
+			explains[i].Final = i
 		}
 	}
 
