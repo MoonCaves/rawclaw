@@ -64,6 +64,10 @@ func DBPath(transcriptDir string) string {
 // ("claude"/"codex"), used only to backfill source_tool on an in-place durability
 // migration (D6).
 func EnsureSchema(con *sql.DB, sourceID string) error {
+	return ensureSchema(con, sourceID, true)
+}
+
+func ensureSchema(con *sql.DB, sourceID string, allowReplace bool) error {
 	// Read the schema-version marker FIRST, before running the full base Schema.
 	// Schema creates idx_msg_session_uuid on messages(session_id, uuid); on a
 	// pre-v4 db the messages table lacks the uuid column, so running Schema first
@@ -78,7 +82,7 @@ func EnsureSchema(con *sql.DB, sourceID string) error {
 		// the current shape (incl. the durability columns), then stamps the version.
 		// The JSONL transcript is the source of truth, so a dropped cache is reindexed
 		// losslessly. This IS the migration path (e.g. v3 → v4 adds messages.uuid).
-		if rerr := store.Rebuild(con); rerr != nil {
+		if rerr := store.EnsureBaseSchema(con, allowReplace); rerr != nil {
 			return fmt.Errorf("ensure schema rebuild: %w", rerr)
 		}
 		// A rebuilt db already has the substring index (store.Rebuild creates it)
@@ -949,7 +953,7 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 	// the owner's delete propagated through the archive (E5), so the replica
 	// rows die rather than resurrect the session in search.
 	now := nowEpoch()
-	res, err := retention.ReconcileRetention(con, onDisk, tombstoned, now, retention.RetentionMirror(), origin != "")
+	res, err := retention.ReconcileRetention(con, onDisk, tombstoned, now, retention.RetentionMirror(), origin != "", true)
 	if err != nil {
 		return err
 	}
@@ -970,7 +974,11 @@ func nowEpoch() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 // read). Returns the surviving top-level session count so the caller can drop a
 // db that reads as fully deleted. A busy/locked db is a soft no-op that degrades
 // to the current read count rather than erroring the whole discovery pass.
-func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
+func ReconcileOrphanDB(dbp string) (int, error) {
+	return reconcileOrphanDB(dbp, true)
+}
+
+func reconcileOrphanDB(dbp string, complete bool) (nSessions int, err error) {
 	con, openErr := store.ConnectRW(dbp)
 	if openErr != nil {
 		return store.CountTopLevelSessions(dbp), nil // can't write — fall back to a read count
@@ -981,7 +989,7 @@ func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
 	// (e.g. from an archive clone created before durable retention) lacks the
 	// provenance columns and must be migrated in place so the scan has columns
 	// to read and stamp.
-	if err := EnsureSchema(con, sourceClaude); err != nil {
+	if err := ensureSchema(con, sourceClaude, complete); err != nil {
 		if isBusy(err) {
 			return store.CountTopLevelSessions(dbp), nil
 		}
@@ -996,7 +1004,7 @@ func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
 	// is stamped only_copy_since (or pruned if tombstoned). replica=false: an
 	// empty scan under replica semantics would wipe the db wholesale.
 	now := nowEpoch()
-	res, rerr := retention.ReconcileRetention(con, map[string]struct{}{}, tombstoned, now, false, false)
+	res, rerr := retention.ReconcileRetention(con, map[string]struct{}{}, tombstoned, now, false, false, complete)
 	if rerr != nil {
 		if isBusy(rerr) {
 			return store.CountTopLevelSessions(dbp), nil
@@ -1018,26 +1026,32 @@ func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
 // a read-only probe first decides whether a reconcile would change anything —
 // a tombstoned session still present, an own-source row not yet stamped
 // only_copy_since, or (mirror mode) an own-source row awaiting the prune. Only
-// pending work opens the db read-write (ReconcileOrphanDB); the common case —
+// pending work opens the db read-write (reconcileOrphanDB); the common case —
 // re-discovering an already-reconciled archive on every search — is a pure
 // read that never touches the file. A probe failure (e.g. a pre-durability
 // schema without the provenance columns) falls through to the read-write
 // reconcile, whose EnsureSchema migrates it.
 func EnsureOrphanReconciled(dbp string) (int, error) {
+	return EnsureCachedReconciled(dbp, true)
+}
+
+// EnsureCachedReconciled checks retained rows using the discovery result that
+// left this database outside the observed project list.
+func EnsureCachedReconciled(dbp string, complete bool) (int, error) {
 	tombstoned, terr := lifecycle.LoadTombstones("")
 	if terr != nil {
 		tombstoned = map[string]struct{}{} // best-effort: never block discovery
 	}
-	pending, n, err := orphanWorkPending(dbp, tombstoned)
+	pending, n, err := orphanWorkPending(dbp, tombstoned, complete)
 	if err != nil || pending {
-		return ReconcileOrphanDB(dbp)
+		return reconcileOrphanDB(dbp, complete)
 	}
 	return n, nil
 }
 
 // orphanWorkPending answers, from a read-only connection, whether a reconcile
 // pass would change this db, plus the current surviving top-level count.
-func orphanWorkPending(dbp string, tombstoned map[string]struct{}) (pending bool, n int, err error) {
+func orphanWorkPending(dbp string, tombstoned map[string]struct{}, complete bool) (pending bool, n int, err error) {
 	con, err := store.ConnectRO(dbp)
 	if err != nil {
 		return false, 0, err
@@ -1064,7 +1078,7 @@ func orphanWorkPending(dbp string, tombstoned map[string]struct{}) (pending bool
 		// replica=false (matching ReconcileOrphanDB: retained rows die only
 		// by tombstone). Any predicted action is pending work.
 		own := !origin.Valid || origin.String == mid
-		if retention.DecideRetention(false, isMember(tombstoned, id), own, onlyCopy.Valid, false, false) != retention.ActNone {
+		if retention.DecideRetention(false, isMember(tombstoned, id), own, onlyCopy.Valid, false, false, complete) != retention.ActNone {
 			return true, n, nil
 		}
 	}

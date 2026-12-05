@@ -129,7 +129,7 @@ func PrepareFreshContainer(
 	_, status, err := ensureIndexedContainers(
 		dbp,
 		false,
-		[]source.Container{c},
+		source.Discovery{Containers: []source.Container{c}, Complete: true},
 		strictMessages,
 		sourceID,
 		"",
@@ -282,17 +282,24 @@ func verifyConsolidatedCount(sessionID string, minimum int) error {
 // own, distinctly-namespaced cache file, so one source's set is never
 // "incomplete" relative to another's rows.
 func EnsureIndexedContainers(dbp string, reindex bool, cs []source.Container, msgs MessagesFunc, sourceID, origin string) (nSessions int, status IndexStatus, err error) {
-	nSessions, status, err = ensureIndexedContainers(dbp, reindex, cs, msgs, sourceID, origin)
+	return EnsureDiscoveredContainers(dbp, reindex, source.Discovery{Containers: cs, Complete: true}, msgs, sourceID, origin)
+}
+
+// EnsureDiscoveredContainers updates verified containers even after a source
+// enumeration error. Only complete listings may replace the whole database or
+// treat an absent session as deleted.
+func EnsureDiscoveredContainers(dbp string, reindex bool, scan source.Discovery, msgs MessagesFunc, sourceID, origin string) (nSessions int, status IndexStatus, err error) {
+	nSessions, status, err = ensureIndexedContainers(dbp, reindex, scan, msgs, sourceID, origin)
 	writeThroughConsolidated(dbp, err)
 	return nSessions, status, err
 }
 
-func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, msgs MessagesFunc, sourceID, origin string) (nSessions int, status IndexStatus, err error) {
+func ensureIndexedContainers(dbp string, reindex bool, scan source.Discovery, msgs MessagesFunc, sourceID, origin string) (nSessions int, status IndexStatus, err error) {
 	con, openErr := store.ConnectRW(dbp)
 	// Keep --reindex recovery for a cache SQLite cannot open. Other open
 	// failures, including a busy database, cannot authorize removal.
 	var sqliteErr *sqlite.Error
-	if reindex && errors.As(openErr, &sqliteErr) {
+	if reindex && scan.Complete && errors.As(openErr, &sqliteErr) {
 		switch sqliteErr.Code() & 0xff {
 		case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT:
 			if err := os.Remove(dbp); err != nil {
@@ -306,13 +313,13 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 	}
 	defer con.Close()
 
-	if err := ensureContainerSchema(con, sourceID); err != nil {
+	if err := ensureContainerSchema(con, sourceID, scan.Complete); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
 		return 0, IndexStatusUnknown, fmt.Errorf("ensure schema: %w", err)
 	}
-	if err := updateContainers(con, cs, msgs, sourceID, origin, reindex); err != nil {
+	if err := updateContainers(con, scan, msgs, sourceID, origin, reindex); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
@@ -336,7 +343,8 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 // driven parallel of UpdateIndex. A container whose messages fail to load is
 // left untouched (existing rows + watermark preserved), never partially
 // written.
-func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sourceID, origin string, reindex bool) error {
+func updateContainers(con *sql.DB, scan source.Discovery, msgs MessagesFunc, sourceID, origin string, reindex bool) error {
+	cs := scan.Containers
 	onDisk := make(map[string]struct{}, len(cs))
 	for _, c := range cs {
 		onDisk[realpath(c.Path)] = struct{}{}
@@ -396,7 +404,7 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 	// scan (origin set) instead treats absence as authoritative — the owner's
 	// delete propagated through the archive (E5); see DecideRetention.
 	now := nowEpoch()
-	res, err := retention.ReconcileRetention(con, onDisk, tombstoned, now, retention.RetentionMirror(), origin != "")
+	res, err := retention.ReconcileRetention(con, onDisk, tombstoned, now, retention.RetentionMirror(), origin != "", scan.Complete)
 	if err != nil {
 		return err
 	}
@@ -405,8 +413,8 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 }
 
 // ensureContainerSchema runs the one-time FTS repair on container caches.
-func ensureContainerSchema(con *sql.DB, sourceID string) error {
-	if err := EnsureSchema(con, sourceID); err != nil {
+func ensureContainerSchema(con *sql.DB, sourceID string, complete bool) error {
+	if err := ensureSchema(con, sourceID, complete); err != nil {
 		return err
 	}
 	if _, err := con.Exec(store.FTSSQL); err != nil {

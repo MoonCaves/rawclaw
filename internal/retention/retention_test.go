@@ -36,7 +36,7 @@ func TestDecideRetention_ReplicaAbsenceAuthoritative(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := DecideRetention(tt.present, tt.tombstoned, tt.own, tt.missingSet, tt.mirror, tt.replica)
+			got := DecideRetention(tt.present, tt.tombstoned, tt.own, tt.missingSet, tt.mirror, tt.replica, true)
 			if got != tt.want {
 				t.Errorf("DecideRetention(present=%v tombstoned=%v own=%v missingSet=%v mirror=%v replica=%v) = %v, want %v",
 					tt.present, tt.tombstoned, tt.own, tt.missingSet, tt.mirror, tt.replica, got, tt.want)

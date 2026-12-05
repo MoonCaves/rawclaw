@@ -54,7 +54,7 @@ type Result struct {
 // another machine's data inside the archive clone): there, absence from the
 // scan is authoritative — see DecideRetention. The returned Result names the
 // sessions each branch acted on, for callers that keep state outside the db.
-func ReconcileRetention(con *sql.DB, onDisk, tombstoned map[string]struct{}, now float64, mirror, replica bool) (Result, error) {
+func ReconcileRetention(con *sql.DB, onDisk, tombstoned map[string]struct{}, now float64, mirror, replica, complete bool) (Result, error) {
 	var res Result
 	type fiRow struct {
 		path      string
@@ -91,7 +91,7 @@ func ReconcileRetention(con *sql.DB, onDisk, tombstoned map[string]struct{}, now
 		_, present := onDisk[r.path]
 		_, deleted := tombstoned[r.sessionID]
 		own := !r.origin.Valid || r.origin.String == mid
-		switch DecideRetention(present, deleted, own, r.onlyCopy.Valid, mirror, replica) {
+		switch DecideRetention(present, deleted, own, r.onlyCopy.Valid, mirror, replica, complete) {
 		case ActClear: // reappeared — un-flag
 			if _, err := con.Exec("UPDATE sessions SET only_copy_since=NULL WHERE id=?", r.sessionID); err != nil {
 				return res, fmt.Errorf("clear only_copy_since: %w", err)
@@ -135,7 +135,7 @@ const (
 // the owner's delete propagated through the archive (E5) and the rows die
 // here too. Durable retention (D1) protects LOCAL sources from upstream
 // purges; it must never let a replica resurrect a session its owner deleted.
-func DecideRetention(present, tombstoned, own, onlyCopySet, mirror, replica bool) RetentionAction {
+func DecideRetention(present, tombstoned, own, onlyCopySet, mirror, replica, complete bool) RetentionAction {
 	switch {
 	case tombstoned:
 		return ActPrune
@@ -143,6 +143,8 @@ func DecideRetention(present, tombstoned, own, onlyCopySet, mirror, replica bool
 		return ActClear
 	case present:
 		return ActNone
+	case !complete:
+		return ActNone // The difference between known and seen IDs is empty on an incomplete scan.
 	case replica:
 		return ActPrune // absent from the replica tree: propagated delete (E5)
 	case !own:

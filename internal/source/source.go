@@ -33,6 +33,12 @@ type Container struct {
 	ResumeArgv []string // argv that resumes this session, e.g. {"claude","--resume",id}
 }
 
+// Discovery holds a source inventory and whether absence in it is authoritative.
+type Discovery struct {
+	Containers []Container
+	Complete   bool
+}
+
 // Source reads one runtime's transcripts. Discover enumerates every session the
 // source can see; Messages returns one session's messages in transcript order,
 // already normalized and (where a format duplicates history, e.g. Codex forks)
