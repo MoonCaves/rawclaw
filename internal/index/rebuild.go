@@ -260,7 +260,7 @@ func restoreSession(con *sql.DB, params restoreSessionParams) error {
 	// sidecar still yields a scope, because the cwd is recorded in the file.
 	projectArg, cwdArg := scopeOf(v.CWD, projectScope{})
 	if projectArg == nil && cwdArg == nil {
-		projectArg, cwdArg = scopeOf(fileCWD, projectScope{})
+		projectArg, cwdArg = scopeOf(fileCWD, projectScope{label: v.Project})
 	}
 	source := v.Source
 	if source == "" {
