@@ -38,6 +38,11 @@ import (
 // Discovery is location-based only; an arbitrary jsonl-bearing folder never
 // enters implicitly (--dir is the explicit opt-in).
 func All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
+	return CatalogFailures(nil).All(ctx, sourceFilter, reindex, pathPreds...)
+}
+
+// All records failures alongside the search scopes returned by adapters.
+func (failed CatalogFailures) All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
 	var pathPred func(string) bool
 	if len(pathPreds) > 0 {
 		pathPred = pathPreds[0]
@@ -59,7 +64,7 @@ func All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...fu
 		if labelFn == nil {
 			labelFn = func(cwd string) string { return defaultContainerLabel(reg.ID, cwd) }
 		}
-		out = append(out, containerScopes(reg.ID, reg.New(), labelFn, reindex, pathPred)...)
+		out = append(out, failed.containerScopes(reg.ID, reg.New(), labelFn, reindex, pathPred)...)
 	}
 	for _, sc := range Archive(ctx, reindex) {
 		if MatchesSource(sc.Source, sourceFilter) {

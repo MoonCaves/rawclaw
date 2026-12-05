@@ -164,6 +164,7 @@ type SearchOpts struct {
 	Source           string
 	Exact            bool
 	ScopeFallback    func() []view.Scope
+	CatalogFailures  scopes.CatalogFailures
 }
 
 // fmtRef builds "<session8>:<uuid8>".

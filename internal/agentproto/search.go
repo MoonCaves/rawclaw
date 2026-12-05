@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -88,6 +90,11 @@ func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed
 		cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, limit, p, qvecFn)
 	}
 
+	// Lifted from FerretDB/FerretDB internal/util/debug/archive.go L93-L105.
+	for _, path := range slices.Sorted(maps.Keys(opts.CatalogFailures)) {
+		reports = append(reports, ScopeReport{Dir: path, Status: ScopeSkippedError})
+	}
+
 	cands, droppedTurn := dropCurrentTurn(cands, opts.CurrentSession)
 	sortCandidates(cands, opts.Sort)
 
@@ -165,8 +172,9 @@ func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed
 			droppedTurn:    droppedTurn,
 			storeNote:      storeNote,
 			vectorCoverage: vecCov,
-			pathNoMatch:    pathNoMatch,
-			includePath:    opts.IncludePath,
+			// Lifted from kubernetes/kubectl pkg/cmd/get/get.go L565-L574.
+			pathNoMatch: pathNoMatch && len(opts.CatalogFailures) == 0,
+			includePath: opts.IncludePath,
 		}),
 		ExcludedCurrentTurn: droppedTurn,
 		Store:               storeName,
