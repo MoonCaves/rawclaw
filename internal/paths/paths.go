@@ -247,41 +247,11 @@ func GitCommonRoot(dir string) string {
 		gitPath := filepath.Join(curr, ".git")
 		fi, err := os.Stat(gitPath)
 		if err == nil && fi.IsDir() {
-			// Mistral Vibe checks .git/HEAD before grouping an ancestor. Git
-			// also recognizes a HEAD symlink to an unborn refs/ branch.
-			headPath := filepath.Join(gitPath, "HEAD")
-			head, err := os.Lstat(headPath)
-			if err == nil && head.Mode().IsRegular() {
+			if hasGitHEAD(gitPath) {
 				return curr
 			}
-			if err == nil && head.Mode()&os.ModeSymlink != 0 {
-				if target, _ := os.Readlink(headPath); strings.HasPrefix(target, "refs/") {
-					return curr
-				}
-			}
 		} else if err == nil {
-			// Worktree: .git is a file
-			data, err := os.ReadFile(gitPath)
-			if err == nil {
-				content := strings.TrimSpace(string(data))
-				if gitDir, ok := strings.CutPrefix(content, "gitdir:"); ok {
-					gitDir = strings.TrimSpace(gitDir)
-					if !filepath.IsAbs(gitDir) {
-						gitDir = filepath.Join(curr, gitDir)
-					}
-					gitDir = Realpath(gitDir)
-					// If commondir exists inside gitDir, follow it
-					commonFile := filepath.Join(gitDir, "commondir")
-					if cdata, err := os.ReadFile(commonFile); err == nil {
-						commonRel := strings.TrimSpace(string(cdata))
-						commonDir := filepath.Clean(filepath.Join(gitDir, commonRel))
-						return filepath.Dir(commonDir)
-					}
-					// Fallback: gitDir is <main>/.git/worktrees/<name>
-					return filepath.Clean(filepath.Join(gitDir, "../../.."))
-				}
-			}
-			return curr
+			return gitFileRoot(curr, gitPath)
 		}
 		parent := filepath.Dir(curr)
 		if parent == curr {
@@ -290,6 +260,69 @@ func GitCommonRoot(dir string) string {
 		curr = parent
 	}
 	return ""
+}
+
+// Mistral Vibe checks .git/HEAD before grouping an ancestor. Git also
+// recognizes a HEAD symlink to an unborn refs/ branch.
+func hasGitHEAD(gitDir string) bool {
+	path := filepath.Join(gitDir, "HEAD")
+	head, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	if head.Mode()&os.ModeSymlink != 0 {
+		target, _ := os.Readlink(path)
+		return strings.HasPrefix(target, "refs/")
+	}
+	return head.Mode().IsRegular()
+}
+
+// Gitoxide distinguishes a linked worktree's private HEAD from the shared
+// objects and refs directories. An ordinary gitfile has no commondir.
+func gitFileRoot(worktree, file string) string {
+	gitDir, err := readGitPath(file, "gitdir: ")
+	if err != nil || !hasGitHEAD(gitDir) {
+		return ""
+	}
+	common, err := readGitPath(filepath.Join(gitDir, "commondir"), "")
+	switch {
+	case os.IsNotExist(err):
+		common = gitDir
+	case err != nil:
+		return ""
+	default:
+		worktree = common
+		if filepath.Base(common) == ".git" {
+			worktree = filepath.Dir(common)
+		}
+	}
+	if !isDir(filepath.Join(common, "objects")) || !isDir(filepath.Join(common, "refs")) {
+		return ""
+	}
+	return worktree
+}
+
+// Gitoxide's path files preserve spaces and strip only the terminating CR/LF.
+func readGitPath(file, prefix string) (string, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 64*1024 {
+		return "", os.ErrInvalid
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	path, ok := strings.CutPrefix(strings.TrimRight(string(data), "\r\n"), prefix)
+	if !ok || path == "" {
+		return "", os.ErrInvalid
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(file), path)
+	}
+	return Realpath(path), nil
 }
 
 // FindTranscriptDirExplicit resolves `dir` like FindTranscriptDir, additionally
