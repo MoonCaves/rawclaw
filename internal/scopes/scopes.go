@@ -61,7 +61,13 @@ func All(ctx context.Context, sourceFilter string, reindex bool, pathPreds ...fu
 		}
 		out = append(out, containerScopes(reg.ID, reg.New(), labelFn, reindex, pathPred)...)
 	}
-	for _, sc := range Archive(ctx, reindex) {
+	return append(out, FilterBySource(Archive(ctx, reindex), sourceFilter)...)
+}
+
+// FilterBySource keeps the scopes belonging to the requested runtime.
+func FilterBySource(scopes []view.Scope, sourceFilter string) []view.Scope {
+	var out []view.Scope
+	for _, sc := range scopes {
 		if sourceFilter == "" || sc.Source == sourceFilter {
 			out = append(out, sc)
 		}
@@ -103,6 +109,12 @@ func ArchiveLookup() []view.Scope {
 	return a.LookupScopes()
 }
 
+// ClaudeDir is a live transcript-directory scope. Resolve opens this directory
+// through the Claude directory-walk ingester (index.go L619-L624).
+func ClaudeDir(dir string) view.Scope {
+	return view.Scope{Project: paths.ProjectLabel(dir), TDir: dir, Source: "claude"}
+}
+
 // Claude returns the union of (a) the lazy live Claude project scopes — TDir set,
 // db resolved on demand by Resolve (preserving the original per-project,
 // index-at-search-time timing) — and (b) EAGER read-only scopes for orphaned
@@ -114,7 +126,7 @@ func Claude() []view.Scope {
 	out := make([]view.Scope, 0, len(dirs))
 	liveDBs := make(map[string]struct{}, len(dirs)) // db paths already covered by a live dir
 	for _, d := range dirs {
-		out = append(out, view.Scope{Project: paths.ProjectLabel(d), TDir: d, Source: "claude"})
+		out = append(out, ClaudeDir(d))
 		liveDBs[index.DBPath(d)] = struct{}{}
 	}
 	out = append(out, orphanClaudeScopes(liveDBs)...)
@@ -126,7 +138,7 @@ func ClaudeLive() []view.Scope {
 	dirs := paths.AllProjectDirs()
 	out := make([]view.Scope, 0, len(dirs))
 	for _, d := range dirs {
-		out = append(out, view.Scope{Project: paths.ProjectLabel(d), TDir: d, Source: "claude"})
+		out = append(out, ClaudeDir(d))
 	}
 	return out
 }
@@ -335,6 +347,26 @@ func FilterByPath(scope []view.Scope, include, exclude string) []view.Scope {
 	return out
 }
 
+// ProjectDirPredicate matches recorded working directories using the same Git
+// root and physical-path rules as FilterByProjectDir. Lifted from this file
+// L342-L367 @64d9d702be572fb0df963d9fbdd8ade272194b64 (MIT).
+func ProjectDirPredicate(dir string) func(string) bool {
+	targetDir := paths.Realpath(paths.ExpandHome(dir))
+	gitRoot := paths.GitRoot(targetDir)
+	return func(cwd string) bool {
+		if cwd == "" {
+			return false
+		}
+		scCWD := paths.Realpath(cwd)
+		if gitRoot != "" {
+			if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
+				return true
+			}
+		}
+		return scCWD != "" && scCWD == targetDir
+	}
+}
+
 // FilterByProjectDir narrows scopes to those belonging to the project at dir.
 // If dir is inside a Git repository (worktree or primary), it matches any scope
 // whose working directory shares the same Git root repository.
@@ -343,29 +375,12 @@ func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
 	if dir == "" {
 		return scopes
 	}
-	targetDir := paths.Realpath(paths.ExpandHome(dir))
-	gitRoot := paths.GitRoot(targetDir)
+	match := ProjectDirPredicate(dir)
 
 	var out []view.Scope
 	seen := make(map[string]struct{})
 	for _, sc := range scopes {
-		// AgentsView internal/db/worktree_candidates.go L430-L441
-		// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
-		cwd := CWD(sc)
-		if cwd == "" {
-			continue
-		}
-		scCWD := paths.Realpath(cwd)
-		matched := false
-		if gitRoot != "" {
-			if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
-				matched = true
-			}
-		}
-		if !matched && scCWD != "" && scCWD == targetDir {
-			matched = true
-		}
-		if matched {
+		if match(CWD(sc)) {
 			key := sc.Project + "|" + sc.TDir + "|" + sc.DBP
 			if _, ok := seen[key]; !ok {
 				seen[key] = struct{}{}

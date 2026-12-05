@@ -37,13 +37,17 @@ func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool)
 			}
 		}
 	}
+	return transcriptDirScope(w, o, td)
+}
+
+func transcriptDirScope(w io.Writer, o *Options, td string) ([]view.Scope, string, bool) {
 	if td == "" || !isDir(td) {
 		if o.DirSet {
 			fmt.Fprintf(w, "No transcript history for --dir %s. Try --list, or --all for every project.\n", realpathExpand(o.Dir))
 		}
 		return nil, "", false
 	}
-	return []view.Scope{{Project: paths.ProjectLabel(td), TDir: td}}, td, true
+	return []view.Scope{scopes.ClaudeDir(td)}, td, true
 }
 
 // allScope builds the search scope spanning the requested runtime(s) — Claude
@@ -402,8 +406,17 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		}
 		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
-			sc, _, _ := thisScope(cmd.ErrOrStderr(), o)
-			return sc
+			// Preserve thisScope's explicit transcript-directory precedence.
+			if !o.DirSet || td != o.Dir {
+				// Codex binds its repository CWD filter to listing regardless
+				// of Git availability (page_loading.rs L25-L35 @363d8bcd).
+				all := scopes.All(ctx, o.Source, o.Reindex, scopes.ProjectDirPredicate(o.Dir))
+				if matched := scopes.FilterByProjectDir(all, o.Dir); len(matched) > 0 {
+					return matched
+				}
+			}
+			sc, _, _ := transcriptDirScope(cmd.ErrOrStderr(), o, td)
+			return scopes.FilterBySource(sc, o.Source)
 		}
 		if projLabel != "" {
 			label = "on " + projLabel
