@@ -89,11 +89,12 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		if scope == nil {
 			scope = fallbackScope(opts)
 		}
-		if len(scope) == 0 {
+		switch {
+		case len(scope) == 0:
 			pathNoMatch = opts.IncludePath != ""
-		} else if opts.TranscriptDir != "" {
+		case opts.TranscriptDir != "":
 			cands, reports, hitCeiling, pathNoMatch = searchFolder(opts.TranscriptDir, rawQuery, fetch, limit, p, qvecFn, opts)
-		} else {
+		default:
 			if opts.IncludePath != "" || opts.ExcludePath != "" {
 				scope = scopes.FilterByPath(scope, opts.IncludePath, opts.ExcludePath)
 				if len(scope) == 0 {
