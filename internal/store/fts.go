@@ -6,6 +6,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"strings"
 )
 
@@ -30,6 +31,7 @@ type Filter struct {
 	// the projects that matched. Keeping the pattern out of SQL means the
 	// regex keeps Go's semantics instead of SQLite's.
 	Projects   []string // empty = every project; else s.project IN (...)
+	CWDs       []string // recorded working directories selected by the path patterns
 	SourceTool string   // "" = every source; else s.source_tool = SourceTool
 }
 
@@ -107,6 +109,12 @@ func ftsWhere(tbl ftsTable, match string, f Filter) (where []string, args []any)
 		for _, p := range f.Projects {
 			args = append(args, p)
 		}
+	}
+	if len(f.CWDs) > 0 {
+		// A single binding leaves room for every directory in the ranked query.
+		encoded, _ := json.Marshal(f.CWDs)
+		where = append(where, "COALESCE(s.cwd,'') IN (SELECT value FROM json_each(?))")
+		args = append(args, string(encoded))
 	}
 	if f.SourceTool != "" {
 		where = append(where, "s.source_tool=?")

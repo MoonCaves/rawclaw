@@ -453,3 +453,34 @@ func contains(xs []string, s string) bool {
 	}
 	return false
 }
+
+func TestSearchSameLabelConsolidatedOnly(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	root := t.TempDir()
+	for _, name := range []string{"left", "right"} {
+		cwd := filepath.Join(root, name, "shared")
+		tdir := t.TempDir()
+		storeSession(t, tdir, name, cwd, 2, "saffron compass")
+		dbp, _, _, err := index.EnsureIndexed(tdir, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(dbp); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		include, exclude, want string
+	}{
+		{"right", "", "right"}, {"", "left", "right"},
+		{"left", "", "left"},
+	} {
+		env := Search("saffron", nil, SearchOpts{IncludePath: tc.include,
+			ExcludePath: tc.exclude, Limit: 1, ScopeFallback: noFallback}, nil)
+		if env.Store != StoreConsolidated || len(env.Results) != 1 || env.Results[0].SessionID != tc.want {
+			t.Fatalf("scope %+v returned %s %+v", tc, env.Store, env.Results)
+		}
+	}
+}

@@ -318,7 +318,7 @@ func searchOneStore(
 	}
 	defer con.Close()
 
-	projects, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
+	projects, directories, narrowed, err := resolveStoreProjects(con, opts.Project, opts.Projects, opts.ProjectDir, opts.IncludePath, opts.ExcludePath)
 	if err != nil {
 		return nil, nil, false, VectorCoverage{}, "one store scope lookup failed (" + err.Error() + ") — searched per project instead", false
 	}
@@ -326,6 +326,7 @@ func searchOneStore(
 		return nil, nil, false, VectorCoverage{}, "one store knows no project matching this scope — searched per project instead", false
 	}
 	p.Projects = projects
+	p.CWDs = directories
 	p.SourceTool = opts.Source
 
 	rows, exhausted := storeAnchors(con, rawQuery, fetch, limit, p)
