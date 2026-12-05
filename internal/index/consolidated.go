@@ -1750,6 +1750,7 @@ func hasUnindexedSubagent(projectDir, subagentsDir string, indexed map[string]bo
 			return false, err
 		}
 		for _, run := range runs {
+			// Entire uses the directory entry to exclude symlinked run directories.
 			if !run.IsDir() {
 				continue
 			}

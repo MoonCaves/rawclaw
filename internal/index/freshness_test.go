@@ -786,7 +786,8 @@ func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
 	}
 	check("claude", "")
 
-	run := filepath.Join(subagents, "workflows", "wf_now")
+	// A run directory need not start with the commonly used wf_ prefix.
+	run := filepath.Join(subagents, "workflows", "review-run")
 	if err := os.MkdirAll(run, 0o755); err != nil {
 		t.Fatal(err)
 	}
