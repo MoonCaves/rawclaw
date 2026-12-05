@@ -10,6 +10,7 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -62,7 +63,7 @@ func lookup(id string) ([]source.Container, error) {
 	for _, dir := range paths.AllProjectDirs() {
 		p := filepath.Join(dir, id+".jsonl")
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
-			out = append(out, source.Container{ID: id, Path: p, CWD: paths.ProjectCWD(dir)})
+			out = append(out, source.Container{ID: id, Path: p, CWD: cmp.Or(paths.FileCWD(p), paths.ProjectCWD(dir))})
 		}
 	}
 	return out, nil
@@ -81,13 +82,13 @@ func detect(path string) bool {
 func (a *Adapter) Discover() ([]source.Container, error) {
 	var out []source.Container
 	for _, dir := range paths.AllProjectDirs() {
-		cwd := paths.ProjectCWD(dir)
+		folderCWD := paths.ProjectCWD(dir)
 		for _, f := range paths.ContainedJSONL(dir) {
 			sid, isSub, parent := provenance.SessionIDFor(f, dir)
 			out = append(out, source.Container{
 				ID:         sid,
 				Path:       f,
-				CWD:        cwd,
+				CWD:        cmp.Or(paths.FileCWD(f), folderCWD),
 				IsSubagent: isSub == 1,
 				ParentID:   parent,
 				ResumeArgv: source.ResumeArgv("claude", resumeID(sid)),
