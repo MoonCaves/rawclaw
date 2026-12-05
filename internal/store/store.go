@@ -321,12 +321,15 @@ func cacheHome() string {
 // Rebuild replaces an obsolete schema and its search indexes atomically.
 // A peer may have already migrated and indexed data while this opener waited.
 func Rebuild(con *sql.DB) error {
-	return EnsureBaseSchema(con, true)
+	return EnsureBaseSchema(con, true, nil)
 }
+
+// PopulateSchema writes replacement rows on the schema transaction's connection.
+type PopulateSchema func(context.Context, *sql.Conn) error
 
 // EnsureBaseSchema initializes an empty database or keeps the current schema.
 // Replacing an obsolete application schema requires the complete rebuild inputs.
-func EnsureBaseSchema(con *sql.DB, allowReplace bool) error {
+func EnsureBaseSchema(con *sql.DB, allowReplace bool, populate PopulateSchema) error {
 	ctx := context.Background()
 	conn, err := con.Conn(ctx)
 	if err != nil {
@@ -347,14 +350,14 @@ func EnsureBaseSchema(con *sql.DB, allowReplace bool) error {
 	if applied {
 		return nil
 	}
-	if !allowReplace {
-		var tableCount int
-		if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name != 'meta' AND name NOT LIKE 'sqlite_%'").Scan(&tableCount); err != nil {
-			return err
-		}
-		if tableCount > 0 {
-			return errors.New("cannot replace an existing index schema with incomplete source inputs")
-		}
+	var tableCount int
+	if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name != 'meta' AND name NOT LIKE 'sqlite_%'").Scan(&tableCount); err != nil {
+		return err
+	}
+	if tableCount == 0 {
+		populate = nil // A new database initializes without migrating old rows.
+	} else if !allowReplace {
+		return errors.New("cannot replace an existing index schema with incomplete source inputs")
 	}
 	if _, err := conn.ExecContext(ctx, dropSQL); err != nil {
 		return fmt.Errorf("rebuild drop: %w", err)
@@ -373,6 +376,13 @@ func EnsureBaseSchema(con *sql.DB, allowReplace bool) error {
 	// The exact-token index is part of the rebuilt shape.
 	if _, err := conn.ExecContext(ctx, ExactSQL); err != nil {
 		return fmt.Errorf("rebuild exact fts: %w", err)
+	}
+	// Lifted from pressly/goose migration.go L322-L341.
+	// rawclaw: the existing BEGIN IMMEDIATE owns this connection and rollback.
+	if populate != nil {
+		if err := populate(ctx, conn); err != nil {
+			return err
+		}
 	}
 	_, err = conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", strconv.Itoa(SchemaVersion))
 	if err != nil {
