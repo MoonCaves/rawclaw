@@ -27,10 +27,14 @@ import (
 )
 
 func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool) {
+	return thisSearchScope(w, o, nil)
+}
+
+func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
 	td = resolveTDir(o.Dir, o.DirSet)
 	if !o.DirSet || td != o.Dir {
 		if gitRoot := paths.GitRoot(o.Dir); gitRoot != "" {
-			all := allScope(context.Background(), o.Source, o.Reindex)
+			all := allSearchScopes(failed, context.Background(), o.Source, o.Reindex)
 			matched := scopes.FilterByProjectDir(all, o.Dir)
 			if len(matched) > 0 {
 				return matched, td, true
@@ -51,6 +55,10 @@ func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool)
 // spans all; "claude"/"codex" narrows. ctx (the run's watchdog context)
 // bounds the archive enumeration's git probes.
 func allScope(ctx context.Context, source string, reindex bool, paths ...string) []view.Scope {
+	return allSearchScopes(nil, ctx, source, reindex, paths...)
+}
+
+func allSearchScopes(failed scopes.CatalogFailures, ctx context.Context, source string, reindex bool, paths ...string) []view.Scope {
 	var pathPred func(string) bool
 	if len(paths) > 0 {
 		include := paths[0]
@@ -62,7 +70,7 @@ func allScope(ctx context.Context, source string, reindex bool, paths ...string)
 			pathPred = query.PathPredicate(include, exclude)
 		}
 	}
-	return scopes.All(ctx, source, reindex, pathPred)
+	return failed.All(ctx, source, reindex, pathPred)
 }
 
 // runReindexVectors builds/updates the semantic index for the scope.
@@ -375,6 +383,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	// build a scope list it would never use costs seconds of directory walking and
 	// git probing. The function is called only if the store cannot answer.
 	sopts := agentproto.SearchOpts{
+		CatalogFailures:  make(scopes.CatalogFailures),
 		Limit:            o.Limit,
 		Offset:           o.Offset,
 		Role:             o.Role,
@@ -402,7 +411,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		}
 		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
-			sc, _, _ := thisScope(cmd.ErrOrStderr(), o)
+			sc, _, _ := thisSearchScope(cmd.ErrOrStderr(), o, sopts.CatalogFailures)
 			return sc
 		}
 		if projLabel != "" {
@@ -412,7 +421,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		}
 	} else {
 		sopts.ScopeFallback = func() []view.Scope {
-			return allScope(ctx, o.Source, o.Reindex, o.IncludePath, o.ExcludePath)
+			return allSearchScopes(sopts.CatalogFailures, ctx, o.Source, o.Reindex, o.IncludePath, o.ExcludePath)
 		}
 		label = "across all projects"
 	}
@@ -428,7 +437,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	// existing answers immediately while a throttled background ingest nudge self-heals.
 	// Only explicit --reindex or explicit --dir overrides trigger synchronous refresh.
 	if o.Reindex || o.DirSet {
-		refreshThisProject(o)
+		refreshThisProject(o, sopts.CatalogFailures)
 	} else {
 		refreshActiveSessions(o.currentSession())
 		td := resolveTDir(o.Dir, o.DirSet)
@@ -504,7 +513,7 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 // locked, leaves the store as it was — the search still runs, it just answers
 // from what was already folded in. The indexing run's own write-through is what
 // carries the new rows into the store.
-func refreshThisProject(o *Options) {
+func refreshThisProject(o *Options, failed scopes.CatalogFailures) {
 	expDir := realpathExpand(o.Dir)
 	for _, reg := range sources.Registered() {
 		if o.Source != "" && o.Source != reg.ID {
@@ -528,7 +537,7 @@ func refreshThisProject(o *Options) {
 			continue
 		}
 		if reg.OptedIn == nil || reg.OptedIn(o.Source) {
-			scopes.RefreshCWD(reg.ID, reg.New(), expDir)
+			failed.RefreshCWD(reg.ID, reg.New(), expDir)
 		}
 	}
 }

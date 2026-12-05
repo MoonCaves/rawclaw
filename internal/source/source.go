@@ -13,6 +13,7 @@ package source
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -40,6 +41,11 @@ type Container struct {
 type Source interface {
 	Discover() ([]Container, error)
 	Messages(c Container) ([]model.Message, error)
+}
+
+// CatalogDiscoverer can return readable sessions and individual unreadable paths.
+type CatalogDiscoverer interface {
+	DiscoverCatalog() ([]Container, []*fs.PathError)
 }
 
 // CWDDiscoverer is an optional interface a Source may implement to accelerate

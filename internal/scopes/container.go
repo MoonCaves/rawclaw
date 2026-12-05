@@ -14,6 +14,25 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/view"
 )
 
+// CatalogFailures records unreadable catalog paths observed during one search.
+// Lifted from google/pprof internal/report/source.go L963-L989.
+type CatalogFailures map[string]error
+
+func (failed CatalogFailures) discover(adapter source.Source) ([]source.Container, error) {
+	if failed == nil {
+		return adapter.Discover()
+	}
+	if detailed, ok := adapter.(source.CatalogDiscoverer); ok {
+		containers, problems := detailed.DiscoverCatalog()
+		for _, problem := range problems {
+			failed[problem.Path] = problem
+		}
+		// Lifted from thanos-io/thanos pkg/store/proxy.go L476-L496: keep the readable results after recording a store failure.
+		return containers, nil
+	}
+	return adapter.Discover()
+}
+
 // containerScopes discovers sessions from a ContainerAdapter, groups them by
 // recorded cwd, ingests each group into its own db (namespaced with "<sourceID>-"),
 // and returns eager scopes carrying that db + cwd — unioned with orphanContainerScopes
@@ -21,11 +40,15 @@ import (
 // nonmatching live CWDs before any per-CWD index is ensured; orphan discovery is
 // deliberately unchanged.
 func containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
+	return CatalogFailures(nil).containerScopes(sourceID, adapter, labelFn, reindex, pathPreds...)
+}
+
+func (failed CatalogFailures) containerScopes(sourceID string, adapter source.Source, labelFn func(string) string, reindex bool, pathPreds ...func(string) bool) []view.Scope {
 	var pathPred func(string) bool
 	if len(pathPreds) > 0 {
 		pathPred = pathPreds[0]
 	}
-	containers, err := adapter.Discover()
+	containers, err := failed.discover(adapter)
 	if err != nil {
 		slog.Warn("scopes: "+sourceID+" discover failed", "err", err)
 	}
@@ -74,12 +97,17 @@ func RefreshCWD(sourceID string, adapter source.Source, cwd string) {
 
 // refreshContainerCWD refreshes the index db for a given working dir and Source.
 func refreshContainerCWD(sourceID string, adapter source.Source, cwd string) {
+	CatalogFailures(nil).RefreshCWD(sourceID, adapter, cwd)
+}
+
+// RefreshCWD records catalog failures while refreshing this project.
+func (failed CatalogFailures) RefreshCWD(sourceID string, adapter source.Source, cwd string) {
 	var containers []source.Container
 	var err error
 	if cd, ok := adapter.(source.CWDDiscoverer); ok {
 		containers, err = cd.DiscoverCWD(cwd)
 	} else {
-		containers, err = adapter.Discover()
+		containers, err = failed.discover(adapter)
 	}
 	if err != nil || len(containers) == 0 {
 		return
