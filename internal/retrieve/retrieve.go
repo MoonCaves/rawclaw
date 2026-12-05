@@ -75,14 +75,16 @@ type AllHit struct {
 // layer expands into a bookend window. Carries (id, session_id, role, iso,
 // parent, snip, cov) plus the fields the view/discovery layers attach downstream.
 type Anchor struct {
-	ID        int
-	SessionID string
-	UUID      string // source message uuid — the stable external read-ref handle
-	Role      string // empty for a vector-only synthesized anchor
-	ISO       string
-	Parent    string
-	Snip      string
-	Cov       int
+	ScoreInputs *ExplainInputs // immutable query inputs, shared by messages of one fetch
+	IsSubagent  bool
+	ID          int
+	SessionID   string
+	UUID        string // source message uuid — the stable external read-ref handle
+	Role        string // empty for a vector-only synthesized anchor
+	ISO         string
+	Parent      string
+	Snip        string
+	Cov         int
 
 	// OnlyCopySince is the session's only_copy_since watermark: >0 when the backing
 	// source file was deleted by the CLI but the row is retained (RawClaw is now the only copy).
@@ -102,6 +104,7 @@ type Anchor struct {
 // SearchParams groups the many optional filters shared by Search / MatchAnchors
 // (keeps signatures under the 4-param guideline). A zero value = no filters.
 type SearchParams struct {
+	Explain          bool
 	Role             string // "" = any; else "user"/"assistant"
 	Sort             string // "" = relevance; "newest"/"oldest"
 	IncludeTools     bool
@@ -335,33 +338,48 @@ func rankMethod(in ExplainInputs) string {
 // multi-term regime it is unknown after the stable coverage re-sort, so it is
 // reported as -1 (honest: we cannot recover the pre-resort bm25 ordinal here).
 func Explain(covs []int, in ExplainInputs) []ScoreExplain {
-	method := rankMethod(in)
-	terms := append([]string(nil), in.Terms...) // defensive copy; never alias the caller's slice
 	out := make([]ScoreExplain, 0, len(covs))
 	for i, cov := range covs {
-		tier := "normal"
-		if i < len(in.Routines) && in.Routines[i] {
-			tier = "routine"
-		}
-		e := ScoreExplain{
-			Coverage: cov,
-			Final:    i,
-			Method:   method,
-			Terms:    append([]string(nil), terms...), // each hit owns its own copy
-			Tier:     tier,
-		}
-		switch method {
-		case MethodSortOverlay:
-			e.BM25Rank = -1
-			e.Recency = 1
-		case MethodBM25:
-			e.BM25Rank = i // single-term relevance: position IS bm25 order
-		default: // MethodBM25Coverage
-			e.BM25Rank = -1 // pre-resort bm25 ordinal not recoverable post coverage re-sort
-		}
-		out = append(out, e)
+		out = append(out, in.explainAt(i, cov, i < len(in.Routines) && in.Routines[i]))
 	}
 	return out
+}
+
+func (in ExplainInputs) explainAt(rank, cov int, routine bool) ScoreExplain {
+	tier := "normal"
+	if routine {
+		tier = "routine"
+	}
+	e := ScoreExplain{
+		Coverage: cov,
+		Final:    rank,
+		Method:   rankMethod(in),
+		Terms:    append([]string(nil), in.Terms...),
+		Tier:     tier,
+	}
+	switch e.Method {
+	case MethodSortOverlay:
+		e.BM25Rank = -1
+		e.Recency = 1
+	case MethodBM25:
+		e.BM25Rank = rank
+	default:
+		e.BM25Rank = -1
+	}
+	return e
+}
+
+// ExplainSelected renders the stored ranking inputs of an already selected anchor.
+func (a Anchor) ExplainSelected(position int) ScoreExplain {
+	if a.ScoreInputs == nil {
+		return ScoreExplain{}
+	}
+	e := a.ScoreInputs.explainAt(a.Rank, a.Cov, a.Routine)
+	if a.ScoreInputs.Fused {
+		e.SetFusion(a.Fused)
+	}
+	e.Final = position
+	return e
 }
 
 // SetFusion records the ranker's returned score. Each input has its own BM25 rank.
@@ -869,6 +887,10 @@ func MatchAnchors(con *sql.DB, q string, fetch int, p SearchParams) []Anchor {
 
 	routines, _ := store.RoutineSet(con)
 	lterms := lowerSet(terms)
+	var scoreInputs *ExplainInputs
+	if p.Explain {
+		scoreInputs = &ExplainInputs{Terms: lterms, Multi: multi, Sort: p.Sort, Fused: anchorScores != nil}
+	}
 	out := []Anchor{}
 	for _, a := range anchors {
 		disp, ok := resolveSnippet(a.Snippet, a.Content, terms, p.IncludeTools)
@@ -883,6 +905,8 @@ func MatchAnchors(con *sql.DB, q string, fetch int, p SearchParams) []Anchor {
 			fused = anchorScores[a.ID]
 		}
 		out = append(out, Anchor{
+			IsSubagent:    a.IsSubagent,
+			ScoreInputs:   scoreInputs,
 			ID:            a.ID,
 			SessionID:     a.SessionID,
 			UUID:          a.UUID,

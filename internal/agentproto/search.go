@@ -22,6 +22,13 @@ import (
 )
 
 func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed.Embedder) SearchEnvelope {
+	env, _ := SearchSelected(rawQuery, scope, opts, embedder)
+	return env
+}
+
+// SearchSelected returns the envelope and the ranked message anchors that survived
+// ordinary search's lineage collapse and result limit.
+func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed.Embedder) (SearchEnvelope, []retrieve.Anchor) {
 	limit := opts.Limit
 	if limit == 0 {
 		limit = DefaultSearchLimit
@@ -35,6 +42,7 @@ func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed
 	}
 
 	p := retrieve.SearchParams{
+		Explain:          opts.Explain,
 		Role:             opts.Role,
 		Sort:             opts.Sort,
 		IncludeTools:     opts.IncludeTools,
@@ -179,7 +187,7 @@ func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed
 		ExcludedCurrentTurn: droppedTurn,
 		Store:               storeName,
 		StoreNote:           storeNote,
-	}
+	}, picked
 }
 
 type warningInputs struct {

@@ -308,6 +308,7 @@ type SearchAnchor struct {
 	UUID          string
 	Role          string
 	ISO           string
+	IsSubagent    bool
 	Parent        string
 	Content       string
 	OnlyCopySince float64
@@ -353,10 +354,10 @@ func searchAnchors(con *sql.DB, tbl ftsTable, match string, f Filter, s Sort, li
 	}
 
 	// SQLite FTS5 bm25() returns negative values where lower is better (sqlite.org/fts5.html#bm25), so ascending order puts the best hits first (matching ParadeDB score DESC).
-	sqlText := `SELECT mid, sid, uuid, role, iso, parent, content, onlyCopy, project, snip, bm25_score,
+	sqlText := `SELECT mid, sid, uuid, role, iso, is_subagent, parent, content, onlyCopy, project, snip, bm25_score,
 	                   RANK() OVER (ORDER BY bm25_score) AS rank
 	            FROM (
-	                SELECT m.id, m.ts, m.id AS mid, m.session_id AS sid, m.uuid, m.role, m.ts_iso AS iso, s.parent_id AS parent, m.content, s.only_copy_since AS onlyCopy,
+	                SELECT m.id, m.ts, m.id AS mid, m.session_id AS sid, m.uuid, m.role, m.ts_iso AS iso, s.is_subagent, s.parent_id AS parent, m.content, s.only_copy_since AS onlyCopy,
 	                       COALESCE(s.project,'') AS project,
 	                       snippet(` + string(tbl) + `,0,'>>>','<<<','…',16) AS snip,
 	                       bm25(` + string(tbl) + `) AS bm25_score
@@ -379,6 +380,7 @@ func searchAnchors(con *sql.DB, tbl ftsTable, match string, f Filter, s Sort, li
 			uuid      sql.NullString
 			role      sql.NullString
 			iso       sql.NullString
+			isSub     int
 			parent    sql.NullString
 			content   sql.NullString
 			onlyCopy  sql.NullFloat64
@@ -387,7 +389,7 @@ func searchAnchors(con *sql.DB, tbl ftsTable, match string, f Filter, s Sort, li
 			bm25Score sql.NullFloat64
 			denseRank int
 		)
-		if err := rows.Scan(&mid, &sid, &uuid, &role, &iso, &parent, &content, &onlyCopy, &project, &snip, &bm25Score, &denseRank); err != nil {
+		if err := rows.Scan(&mid, &sid, &uuid, &role, &iso, &isSub, &parent, &content, &onlyCopy, &project, &snip, &bm25Score, &denseRank); err != nil {
 			return nil, err
 		}
 		out = append(out, SearchAnchor{
@@ -397,6 +399,7 @@ func searchAnchors(con *sql.DB, tbl ftsTable, match string, f Filter, s Sort, li
 			Role:          role.String,
 			ISO:           iso.String,
 			Parent:        parent.String,
+			IsSubagent:    isSub != 0,
 			Content:       content.String,
 			OnlyCopySince: onlyCopy.Float64, // 0 when NULL (present)
 			Snippet:       snip.String,
