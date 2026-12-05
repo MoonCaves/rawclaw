@@ -80,7 +80,7 @@ type Anchor struct {
 	ID         int
 	SessionID  string
 	UUID       string // source message uuid — the stable external read-ref handle
-	Role       string // empty for a vector-only synthesized anchor
+	Role       string
 	ISO        string
 	Parent     string
 	Snip       string
@@ -129,13 +129,13 @@ type SearchParams struct {
 	Exact bool
 }
 
-// storeFilterSort maps SearchParams onto the store's shared FTS Filter + Sort
+// StoreFilter maps SearchParams onto the shared message filter
 // (D5): the WHERE composition and ORDER BY live in store; the mapping is the
 // only translation retrieve owns. The date bounds ride into the SQL WHERE so
 // they filter BEFORE the LIMIT/rank (a post-filter would pick the top-N first,
 // then silently under-return).
-func storeFilterSort(p SearchParams) (store.Filter, store.Sort) {
-	f := store.Filter{
+func (p SearchParams) StoreFilter() store.Filter {
+	return store.Filter{
 		IncludeSubagents: p.IncludeSubagents,
 		Role:             p.Role,
 		MinMessages:      p.MinMessages,
@@ -147,6 +147,10 @@ func storeFilterSort(p SearchParams) (store.Filter, store.Sort) {
 		TranscriptDir:    p.TranscriptDir,
 		SourceTool:       p.SourceTool,
 	}
+}
+
+func storeFilterSort(p SearchParams) (store.Filter, store.Sort) {
+	f := p.StoreFilter()
 	switch p.Sort {
 	case "newest":
 		return f, store.SortNewest

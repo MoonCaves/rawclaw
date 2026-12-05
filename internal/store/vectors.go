@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // VecSchemaVersion gates the chunk_vec table separately from the keyword schema.
@@ -50,13 +51,24 @@ type VecRow struct {
 	Vec         []byte
 }
 
-// VecAll returns every chunk_vec row (unordered table scan) — the shared load
-// for the indexer's have-map (which reads the key + msg_id) and the KNN scan
-// (which reads msg_id + vec). The rows are fully drained before returning, so
-// the single connection is free for follow-up queries (D3).
-// [semantic.VecIndex, semantic.VecKNN]
+// VecAll loads the indexer’s existing vector keys and message IDs.
 func VecAll(con *sql.DB) ([]VecRow, error) {
-	rows, err := con.Query("SELECT session_id, content_hash, msg_id, vec FROM chunk_vec")
+	return readVecRows(con.Query("SELECT session_id, content_hash, msg_id, vec FROM chunk_vec"))
+}
+
+// SearchVectors selects live, addressable messages in scope before the cosine top-k.
+func SearchVectors(con *sql.DB, f Filter) ([]VecRow, error) {
+	sqlText := `SELECT v.session_id, v.content_hash, v.msg_id, v.vec FROM chunk_vec v
+		JOIN messages m ON m.id=v.msg_id
+		JOIN sessions s ON s.id=m.session_id`
+	where, args := f.appendWhere(nil, nil)
+	if len(where) > 0 {
+		sqlText += " WHERE " + strings.Join(where, " AND ")
+	}
+	return readVecRows(con.Query(sqlText, args...))
+}
+
+func readVecRows(rows *sql.Rows, err error) ([]VecRow, error) {
 	if err != nil {
 		return nil, err
 	}

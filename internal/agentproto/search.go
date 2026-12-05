@@ -356,7 +356,7 @@ func searchOneStore(
 	}
 
 	if qvecFn != nil && store.HasVectors(con) {
-		rows = semantic.Fuse(con, rows, qvecFn(), fetch, p.IncludeSubagents)
+		rows = semantic.Fuse(con, rows, qvecFn(), fetch, p.StoreFilter())
 	}
 
 	dbp := index.ConsolidatedPath()
@@ -492,7 +492,7 @@ func collectCandidates(
 		}
 		lexicalEnough := len(rows) >= limit
 		if qvecFn != nil && !lexicalEnough && store.HasVectors(con) {
-			rows = semantic.Fuse(con, rows, qvecFn(), fetch, p.IncludeSubagents)
+			rows = semantic.Fuse(con, rows, qvecFn(), fetch, p.StoreFilter())
 		}
 		routines, _ := store.RoutineSet(con)
 		for i := range rows {

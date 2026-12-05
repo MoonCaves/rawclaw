@@ -85,8 +85,11 @@ const (
 // MATCH first, then the optional filters in the consumers' exact order
 // (subagent, role, min-messages, since, before).
 func ftsWhere(tbl ftsTable, match string, f Filter) (where []string, args []any) {
-	where = []string{string(tbl) + " MATCH ?"}
-	args = []any{match}
+	return f.appendWhere([]string{string(tbl) + " MATCH ?"}, []any{match})
+}
+
+// appendWhere applies the same eligibility predicates before keyword or vector ranking.
+func (f Filter) appendWhere(where []string, args []any) ([]string, []any) {
 	if !f.IncludeSubagents {
 		where = append(where, "s.is_subagent=0")
 	}
