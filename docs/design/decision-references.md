@@ -626,6 +626,8 @@ For an explicit loose transcript directory, the resolver returns the physical pa
 
 ## Working-directory lists in keyword search (#212)
 
+Claude Sessions Search reads each transcript’s own working directory while enumerating native project folders. RawClaw’s existing file index prefers that directory and falls back to the enclosing scope if the transcript lacks one. [Session metadata](https://github.com/gojira/claude-sessions-search/blob/b0701d72d581a066752c2c95d20e8c17ced39885/src/claude_sessions_search/cli.py#L18-L69) · [RawClaw file scope](https://github.com/MoonCaves/rawclaw/blob/dce96300ee3b9a19900dda615e92e955c2580807/internal/index/index.go#L800-L820)
+
 Bleve requests each child index with offset zero and a larger result window, then sorts and applies the requested page to the merged search results. The Claude Agent SDK likewise takes the offset once after aggregating project sessions. [Bleve child request](https://github.com/blevesearch/bleve/blob/991cbcd219e39e973b58c9cd93898d688ac61e68/search_no_knn.go#L153-L158) · [Bleve merged page](https://github.com/blevesearch/bleve/blob/991cbcd219e39e973b58c9cd93898d688ac61e68/index_alias_impl.go#L893-L913) · [Claude Agent SDK page](https://github.com/anthropics/claude-agent-sdk-python/blob/6a1d71ee3c28fb5d01bd4a8fe5e6fdcf41ba4981/src/claude_agent_sdk/_internal/sessions.py#L565-L576)
 
 Go's App Engine Datastore client caps the sum of an offset and a limit at the maximum representable count if addition overflows. [Query window arithmetic](https://github.com/golang/appengine/blob/048687760a66b25bc71b2594d4b0ca33b70609d5/datastore/query.go#L387-L395)
