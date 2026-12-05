@@ -22,7 +22,7 @@ func detach(cmd *exec.Cmd) {
 
 // Lifted from davidmz/owysync internal/localfs/lock_windows.go L13-L28
 // (MIT). A sharing mode of zero excludes another opener until the final handle
-// closes. Go duplicates the standard-input handle when it creates the child.
+// closes. passAutosyncLock includes this file in the child’s inherited handles.
 func acquireAutosyncProcessLock(path string) (*os.File, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
