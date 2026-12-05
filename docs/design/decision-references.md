@@ -721,3 +721,7 @@ Claude Stats repairs each live session from its own source file. Its test seeds 
 ## Working-directory selection in scoped browse
 
 With two Hermes projects named `shared`, ordinary browse of the older project returned the newer project's session at `--limit 1`. The consolidated search already distinguishes an explicitly selected transcript folder from a working directory and intersects the selected project with path filters. Scoped browse passes that working directory to the existing store query, which filters recorded directories before ranking sessions. [Working-directory selection](https://github.com/MoonCaves/rawclaw/blob/b7a96c71aa4a2c24cfa1c39b615006135b91e686/internal/cli/cli_search.go#L405-L414) · [Directory intersection](https://github.com/MoonCaves/rawclaw/blob/b7a96c71aa4a2c24cfa1c39b615006135b91e686/internal/agentproto/topics.go#L232-L272) · [Ranked browse query](https://github.com/MoonCaves/rawclaw/blob/b7a96c71aa4a2c24cfa1c39b615006135b91e686/internal/store/sessions.go#L30-L52)
+
+## Exact transcript search
+
+RawClaw keeps an explicit exact search on its keyword index even when an embedding provider is available. MARM returns its exact results before loading the encoder. [MARM exact retrieval (Apache-2.0)](https://github.com/Lyellr88/marm-memory/blob/a8534dd2a3692947ba3089f810ff335f3f765f53/marm-mcp-server/marm_mcp_server/core/memory_recall.py#L202-L224)
