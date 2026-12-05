@@ -12,6 +12,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- Upgrading an obsolete project index preserves its cached sessions and schema version when a listed transcript cannot be read. Restoring the transcript allows the next rebuild to finish.
+
 - Live Hermes and Goose searches keep hits from readable catalogs and report incomplete coverage when another catalog cannot be read.
 
 - An explicit archive pull now refreshes foreign search indexes so newly pulled transcripts can be found on a machine that has already indexed local sessions.

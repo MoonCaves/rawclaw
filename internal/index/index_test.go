@@ -1354,7 +1354,7 @@ func TestContainerUpdateRepairsSearchIndexes(t *testing.T) {
 			VALUES('delete',1,'retainedword');`); err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureContainerSchema(con, "claude", true); err != nil {
+	if err := ensureContainerSchema(con, "claude", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := con.Exec("INSERT INTO messages(session_id,content) VALUES('s','replacementword')"); err != nil {
@@ -1682,13 +1682,13 @@ func TestPartialInventoryOnlyInitializesAnEmptySchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer con.Close()
-	if err := ensureSchema(con, "hermes", false); err != nil {
+	if err := ensureSchema(con, "hermes", false, nil); err != nil {
 		t.Fatalf("could not initialize a new index: %v", err)
 	}
 	if _, err := con.Exec("INSERT INTO sessions(id) VALUES ('retained'); UPDATE meta SET value='0' WHERE key='schema_version'"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureSchema(con, "hermes", false); err == nil {
+	if err := ensureSchema(con, "hermes", false, nil); err == nil {
 		t.Fatal("an incomplete inventory replaced an existing schema")
 	}
 	var id string

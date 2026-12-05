@@ -1,6 +1,7 @@
 package index
 
 import (
+	"context"
 	"crypto/sha1"
 	"database/sql"
 	"encoding/hex"
@@ -313,7 +314,28 @@ func ensureIndexedContainers(dbp string, reindex bool, scan source.Discovery, ms
 	}
 	defer con.Close()
 
-	if err := ensureContainerSchema(con, sourceID, scan.Complete); err != nil {
+	populate := func(ctx context.Context, conn *sql.Conn) error {
+		// The base DDL has just recreated file_index. Install its incremental
+		// watermark column before invoking the ordinary row writer.
+		if _, err := conn.ExecContext(ctx, "ALTER TABLE file_index ADD COLUMN byte_offset INTEGER"); err != nil {
+			return err
+		}
+		// A new FTS index over an empty messages table is complete. Subsequent
+		// inserts maintain it through the triggers installed by EnsureBaseSchema.
+		if _, err := conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1'); DELETE FROM meta WHERE key='"+trigramWatermarkKey+"'", trigramBackfillKey); err != nil {
+			return err
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
+			return err
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')", exactBackfillKey); err != nil {
+			return err
+		}
+		return readReplacementContainers(scan.Containers, msgs, sourceID, origin, func(p reindexContainerParams) error {
+			return writeContainerRows(ctx, conn.ExecContext, p)
+		})
+	}
+	if err := ensureContainerSchema(con, sourceID, scan.Complete, populate); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
@@ -413,8 +435,8 @@ func updateContainers(con *sql.DB, scan source.Discovery, msgs MessagesFunc, sou
 }
 
 // ensureContainerSchema runs the one-time FTS repair on container caches.
-func ensureContainerSchema(con *sql.DB, sourceID string, complete bool) error {
-	if err := ensureSchema(con, sourceID, complete); err != nil {
+func ensureContainerSchema(con *sql.DB, sourceID string, complete bool, populate store.PopulateSchema) error {
+	if err := ensureSchema(con, sourceID, complete, populate); err != nil {
 		return err
 	}
 	if _, err := con.Exec(store.FTSSQL); err != nil {
@@ -481,6 +503,24 @@ type reindexContainerParams struct {
 // transaction's first statement is already a write (DELETE), acquiring the
 // write lock immediately without prior reads to risk a lock-upgrade race.
 func reindexContainer(con *sql.DB, params reindexContainerParams) error {
+	tx, err := con.Begin()
+	if err != nil {
+		return fmt.Errorf("session %s begin tx: %w", params.container.ID, err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	if err := writeContainerRows(context.Background(), tx.ExecContext, params); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("session %s commit tx: %w", params.container.ID, err)
+	}
+	return nil
+}
+
+func writeContainerRows(ctx context.Context, exec func(context.Context, string, ...any) (sql.Result, error), params reindexContainerParams) error {
 	c := params.container
 	ms := params.messages
 	sourceID := params.sourceID
@@ -490,24 +530,16 @@ func reindexContainer(con *sql.DB, params reindexContainerParams) error {
 	size := params.size
 	fp := params.fingerprint
 
-	tx, err := con.Begin()
-	if err != nil {
-		return fmt.Errorf("session %s begin tx: %w", c.ID, err)
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-
-	if _, err := tx.Exec("DELETE FROM messages WHERE session_id=?", c.ID); err != nil {
+	if _, err := exec(ctx, "DELETE FROM messages WHERE session_id=?", c.ID); err != nil {
 		return fmt.Errorf("session %s delete messages: %w", c.ID, err)
 	}
-	if _, err := tx.Exec("DELETE FROM sessions WHERE id=?", c.ID); err != nil {
+	if _, err := exec(ctx, "DELETE FROM sessions WHERE id=?", c.ID); err != nil {
 		return fmt.Errorf("session %s delete session: %w", c.ID, err)
 	}
 	var started, last float64
 	var startedSet, lastSet bool
 	for _, m := range ms {
-		if _, err := tx.Exec(
+		if _, err := exec(ctx,
 			"INSERT INTO messages(session_id,role,content,ts,ts_iso,uuid) VALUES(?,?,?,?,?,?)",
 			c.ID, m.Role, m.Text, m.TS, m.TSISO, m.UUID,
 		); err != nil {
@@ -527,7 +559,7 @@ func reindexContainer(con *sql.DB, params reindexContainerParams) error {
 		parentArg = c.ParentID
 	} // else nil → SQL NULL
 	projectArg, cwdArg := scopeOf(c.CWD, projectScope{})
-	if _, err := tx.Exec(
+	if _, err := exec(ctx,
 		"INSERT OR REPLACE INTO sessions(id,started_at,last_ts,message_count,is_subagent,parent_id,origin_machine,source_tool,source_path,only_copy_since,project,cwd) VALUES(?,?,?,?,?,?,?,?,?,NULL,?,?)",
 		c.ID, started, last, len(ms), b2i(c.IsSubagent), parentArg, originOr(origin), sourceID, realpath(c.Path), projectArg, cwdArg,
 	); err != nil {
@@ -542,12 +574,12 @@ func reindexContainer(con *sql.DB, params reindexContainerParams) error {
 	// that no longer exists, retention reads it as a purged source and prunes the
 	// session, and the still-current watermark makes the next scan skip
 	// re-indexing it: the session disappears and never comes back.
-	if _, err := tx.Exec("DELETE FROM file_index WHERE session_id=? AND path<>?", c.ID, rp); err != nil {
+	if _, err := exec(ctx, "DELETE FROM file_index WHERE session_id=? AND path<>?", c.ID, rp); err != nil {
 		// Returned, not logged: the caller owns the single handling of this error.
 		// Logging here as well would emit two entries for one failure.
 		return fmt.Errorf("delete stale file_index for %s: %w", c.ID, err)
 	}
-	if _, err := tx.Exec(
+	if _, err := exec(ctx,
 		"INSERT OR REPLACE INTO file_index(path,mtime,size,fp,session_id,byte_offset) VALUES(?,?,?,?,?,?)",
 		rp, mtime, size, fp, c.ID, size,
 	); err != nil {
@@ -562,9 +594,6 @@ func reindexContainer(con *sql.DB, params reindexContainerParams) error {
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("session %s commit tx: %w", c.ID, err)
-	}
 	return nil
 }
 
