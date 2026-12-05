@@ -30,11 +30,20 @@ func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool)
 	return thisSearchScope(w, o, nil)
 }
 
-func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
+func searchTranscriptDir(o *Options) string {
 	if o.Source == "" || o.Source == "claude" {
-		td = resolveTDir(o.Dir, o.DirSet)
+		return resolveTDir(o.Dir, o.DirSet)
 	}
-	if !o.DirSet || td != paths.Realpath(paths.ExpandHome(o.Dir)) {
+	return ""
+}
+
+func useProjectDirectory(o *Options, td string) bool {
+	return !o.DirSet || td != paths.Realpath(paths.ExpandHome(o.Dir))
+}
+
+func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
+	td = searchTranscriptDir(o)
+	if useProjectDirectory(o, td) {
 		all := failed.All(context.Background(), o.Source, o.Reindex, scopes.ProjectDirPredicate(o.Dir))
 		matched := scopes.FilterByProjectDir(all, o.Dir)
 		if len(matched) > 0 {
@@ -402,14 +411,18 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 	}
 	label := ""
 	if o.ThisProject {
-		td := resolveTDir(o.Dir, o.DirSet)
+		td := searchTranscriptDir(o)
 		projLabel := ""
 		if td != "" && isDir(td) {
 			projLabel = paths.ProjectLabel(td)
 		} else {
 			projLabel = filepath.Base(realpathExpand(o.Dir))
 		}
-		sopts.ProjectDir = o.Dir
+		if useProjectDirectory(o, td) {
+			sopts.ProjectDir = o.Dir
+		} else {
+			sopts.SourcePrefix = strings.TrimRight(td, string(filepath.Separator)) + string(filepath.Separator)
+		}
 		sopts.ScopeFallback = func() []view.Scope {
 			sc, _, _ := thisSearchScope(cmd.ErrOrStderr(), o, sopts.CatalogFailures)
 			return sc
@@ -520,14 +533,14 @@ func refreshThisProject(o *Options, failed scopes.CatalogFailures) {
 			continue
 		}
 		if reg.ID == "claude" {
-			if (o.ThisProject || o.DirSet) && paths.GitRoot(o.Dir) != "" {
+			td := searchTranscriptDir(o)
+			if useProjectDirectory(o, td) && (o.ThisProject || o.DirSet) && paths.GitRoot(o.Dir) != "" {
 				for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), o.Dir) {
 					if _, _, err := scopes.Resolve(sc, false); err != nil {
 						slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
 					}
 				}
 			} else {
-				td := resolveTDir(o.Dir, o.DirSet)
 				if td != "" && isDir(td) {
 					if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
 						slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)

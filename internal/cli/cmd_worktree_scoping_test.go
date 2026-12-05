@@ -166,3 +166,60 @@ func TestRelativeExplicitTranscriptDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestExplicitTranscriptDirectoryIncludesSessionsWithoutRecordedDirectory(t *testing.T) {
+	newCfgRoot(t)
+	home := t.TempDir()
+	t.Chdir(home)
+	const older = "11111111-0000-0000-0000-000000000001"
+	const newer = "22222222-0000-0000-0000-000000000002"
+	writeIndexedSession(t, home, "transcripts", older, "2026-06-01T10:00:00Z", "saffron compass")
+	dir := filepath.Join(home, "transcripts")
+	row := fmt.Sprintf(`{"type":"user","uuid":%q,"cwd":%q,"timestamp":"2026-06-02T10:00:00Z","message":{"role":"user","content":"saffron compass"}}`, newer+"-u0", dir)
+	if err := os.WriteFile(filepath.Join(dir, newer+".jsonl"), []byte(row+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "saffron", "--source", "claude", "--this-project", "--dir", "transcripts", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Results) != 2 || !strings.Contains(out, older) || !strings.Contains(out, newer) {
+		t.Fatalf("expected both transcripts in the selected directory, got %+v", got.Results)
+	}
+}
+
+func TestExplicitTranscriptDirectoryKeepsEquallyNamedFoldersSeparate(t *testing.T) {
+	newCfgRoot(t)
+	home := t.TempDir()
+	t.Chdir(home)
+	const first = "11111111-0000-0000-0000-000000000001"
+	const second = "22222222-0000-0000-0000-000000000002"
+	left, right := filepath.Join("left", "same%_folder"), filepath.Join("right", "same%_folder")
+	writeIndexedSession(t, home, left, first, "2026-06-01T10:00:00Z", "saffron compass")
+	writeIndexedSession(t, home, right, second, "2026-06-02T10:00:00Z", "saffron compass")
+
+	runGit(t, right, "init", "-q")
+	for _, force := range []bool{false, true} {
+		for _, tc := range []struct{ dir, session string }{{left, first}, {right, second}, {left, first}} {
+			args := []string{"search", "saffron", "--source", "claude", "--this-project", "--dir", tc.dir, "--json", "--limit", "1"}
+			if force {
+				args = append(args, "--reindex")
+			}
+			out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got agentproto.SearchEnvelope
+			if err := json.Unmarshal([]byte(out), &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Results) != 1 || got.Results[0].SessionID != tc.session {
+				t.Fatalf("dir=%s reindex=%v: expected session %s, got %+v", tc.dir, force, tc.session, got.Results)
+			}
+		}
+	}
+}

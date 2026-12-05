@@ -483,6 +483,11 @@ func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 	}
 
 	for _, name := range []string{"left", "right"} {
+		env := Search("saffron", nil, SearchOpts{ProjectDir: filepath.Join(root, name, "shared"),
+			ScopeFallback: noFallback}, nil)
+		if len(env.Results) != 1 || env.Results[0].SessionID != name {
+			t.Fatalf("current project %s returned %+v", name, env.Results)
+		}
 		result, err := Topics("saffron", nil, TopicsOpts{IncludePath: name, Limit: 1, ScopeFallback: noFallback})
 		if err != nil || len(result.Hits) != 1 || result.Hits[0].ReadRef != fmtRef(name, msgUUID(name, 0)) {
 			t.Fatalf("topics for %s: %+v, %v", name, result.Hits, err)
