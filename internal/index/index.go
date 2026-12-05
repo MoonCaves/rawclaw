@@ -879,11 +879,6 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 	// transcript off disk.
 	scope := dirScope(transcriptDir)
 
-	onDisk := make(map[string]struct{}, len(files))
-	for _, f := range files {
-		onDisk[realpath(f)] = struct{}{}
-	}
-
 	// Consult the lifecycle tombstone ONCE so a user-deleted session is not
 	// resurrected on reindex. cacheDir "" resolves to lifecycle's default
 	// (~/.cache/session-search) — the same cache dir DBPath uses, so the
@@ -901,8 +896,11 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 		return fmt.Errorf("load file_index: %w", err)
 	}
 
+	onDisk := make(map[string]struct{}, len(files))
 	for _, f := range files {
 		rp := realpath(f)
+		// Lifted from sourcegraph/zoekt cmd/zoekt-local-sync/discover.go L48-L56.
+		onDisk[rp] = struct{}{}
 		st, err := os.Stat(f)
 		if err != nil {
 			continue
