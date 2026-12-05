@@ -22,3 +22,26 @@ Source created here: a public-safe source and reproduction record.
 
 The existing adapter owns normalization and UUID ordinals; this change only
 aligns the incremental callback with its full-reader acceptance behavior.
+
+## Parity test source mapping
+
+The original citations above describe partial-line and append fixtures. They do
+not provide the entire staged loop, every expected offset, or the comparator.
+The [published regression](https://github.com/MoonCaves/rawclaw/blob/085edfb83e564b427030b4e5a103cce181fc7627/internal/index/tail_edge_test.go#L929-L968)
+already contains the six append cases, the `pending` field and the query of the
+previous offset. Those existing assertions remain in place. The behavior they
+check is visible in the earlier MIT-licensed [RawClaw source](https://github.com/MoonCaves/rawclaw/tree/38a52389987296ba5ca6ca76813fe515534c382b).
+
+- An append containing only an unfinished record must preserve the previous
+  offset. `internal/parse/parse.go:23–39` counts complete records, and
+  `internal/index/tail.go:200–209,223–231` accepts a pending append with zero
+  completed bytes without updating the persisted watermark.
+- The final malformed fixture ends in a newline. At
+  `internal/index/tail.go:157–164,200–202,223–226`, failed Codex decoding
+  abandons incremental parsing. The full reader skips the malformed record
+  (`internal/source/codex/codex.go:235–248,258–262`), and successful replacement
+  writes the full source size to `file_index.byte_offset`
+  (`internal/index/containers.go:366–385,494–498`).
+- `internal/paths/paths_test.go:389–394` compares complete ordered slices
+  with `slices.Equal`. The test uses that call for comparable `model.Message`
+  rows from the index and the full reader.
