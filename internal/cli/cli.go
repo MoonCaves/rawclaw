@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MoonCaves/rawclaw/internal/agentproto"
+	"github.com/MoonCaves/rawclaw/internal/archive"
 	"github.com/MoonCaves/rawclaw/internal/durable"
 	"github.com/MoonCaves/rawclaw/internal/index"
 	"github.com/MoonCaves/rawclaw/internal/paths"
@@ -703,6 +704,7 @@ type resumeMetadata struct {
 }
 
 func classifyResumeMetadata(meta *resumeMetadata, id, src, path, cwd string, retained, foreign, subagent bool, parent string, supported map[string]bool) {
+	backing := backingPath(path)
 	switch {
 	case retained, foreign, subagent, parent != "":
 		meta.blocked = true
@@ -710,7 +712,11 @@ func classifyResumeMetadata(meta *resumeMetadata, id, src, path, cwd string, ret
 		meta.unknown = true
 	default:
 		meta.namedSources[src] = struct{}{}
-		if regularFile(strings.Split(path, "#")[0]) {
+		if regularFile(backing) {
+			if archive.IsCloneBacking(backing) {
+				meta.blocked = true
+				return
+			}
 			meta.matches = appendResumeCandidate(meta.matches, resumeCandidate{hit: paths.SessionHit{SessionID: id, CWD: cwd, Project: filepath.Base(cwd)}, src: src})
 		}
 	}

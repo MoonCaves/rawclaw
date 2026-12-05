@@ -421,6 +421,30 @@ func TestRunResumeFindsUncatalogedLiveExactHitWithEmptyStore(t *testing.T) {
 	}
 }
 
+func TestRunResumeRejectsArchiveBackedMetadata(t *testing.T) {
+	home := isolateResume(t)
+	clone := filepath.Join(store.CacheDir(), "archive", "clone")
+	if err := os.MkdirAll(clone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTagSourceFile(t, filepath.Join(clone, "session.jsonl"), "{}\n")
+	alias := filepath.Join(home, "linked-session.jsonl")
+	if err := os.Symlink(filepath.Join(clone, "session.jsonl"), alias); err != nil {
+		t.Skipf("symlinks unsupported here: %v", err)
+	}
+	id := "bbbbbbbb-1111-2222-3333-444444444444"
+	if err := durable.StoreMessages(durable.Meta{ID: id, Source: "codex", SourcePath: alias + "#" + id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := runResume(&out, &Options{Resume: id}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "cannot produce a safe local resume command") {
+		t.Fatalf("resume with archive-backed metadata: %s", out.String())
+	}
+}
+
 func TestRunResumeAuthoritativeMetadataSkipsAdapterLookup(t *testing.T) {
 	isolateResume(t)
 	id := "12345678-1234-4234-8234-12345678900a"
