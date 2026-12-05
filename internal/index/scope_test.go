@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -201,6 +202,69 @@ func TestIndex_NamedChildUsesItsParentsWorkspace(t *testing.T) {
 	project, cwd, _, _ = scopeOfSession(t, con, "later/child")
 	if project != "own" || cwd != "/w/own" {
 		t.Errorf("child scope after appending its first cwd = (%q, %q)", project, cwd)
+	}
+}
+
+func TestIndex_NamedChildCWDWithPreservedMTime(t *testing.T) {
+	dir := t.TempDir()
+	child := filepath.Join(dir, "parent", "subagents", "child.jsonl")
+	// Keep the cwd outside the fingerprint's 4096-byte head and tail samples.
+	padding := `{"type":"summary","summary":"` + strings.Repeat("x", 4096) + `"}`
+	con, _ := openTestDB(t)
+	for _, cwd := range []string{"/w/old", "/w/old", "/w/new"} {
+		writeJSONL(t, child, padding, `{"type":"user","cwd":"`+cwd+`","message":{"content":"child"}}`, padding)
+		if err := os.Chtimes(child, mustTime(), mustTime()); err != nil {
+			t.Fatal(err)
+		}
+		if err := UpdateIndex(con, dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, got, _, _ := scopeOfSession(t, con, "parent/child"); got != cwd {
+			t.Fatalf("cached child cwd = %q, want %q", got, cwd)
+		}
+	}
+}
+
+func TestIndex_NamedChildRetriesUnreadableCWD(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "parent", "subagents")
+	child := filepath.Join(sub, "child.jsonl")
+	writeJSONL(t, child, `{"type":"user","cwd":"/w/real","message":{"content":"child"}}`)
+	con, _ := openTestDB(t)
+	if err := UpdateIndex(con, dir); err != nil {
+		t.Fatal(err)
+	}
+	path := realpath(child)
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := con.Exec("UPDATE file_index SET source_cwd=NULL,cwd_stat_hash=NULL WHERE path=?", path); err != nil {
+		t.Fatal(err)
+	}
+
+	// Move its directory between stat and open. This leaves the file's metadata intact.
+	if err := os.Rename(sub, sub+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cachedFileCWD(con, path, st, fileMeta{}); !os.IsNotExist(err) {
+		t.Fatalf("unavailable child: got %v, want file not found", err)
+	}
+	if err := os.Rename(sub+".away", sub); err != nil {
+		t.Fatal(err)
+	}
+	files, err := loadFileIndex(con)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files[path].cwdHash.Valid || files[path].sourceCWD.Valid {
+		t.Fatal("failed read recorded as a successful observation")
+	}
+	if err := UpdateIndex(con, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, got, _, _ := scopeOfSession(t, con, "parent/child"); got != "/w/real" {
+		t.Fatalf("recovered child cwd = %q", got)
 	}
 }
 

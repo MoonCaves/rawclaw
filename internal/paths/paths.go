@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -545,9 +546,16 @@ func LineCWD(o map[string]any) string {
 // firstCWD reads jsonlPath line by line and returns the first non-empty string
 // `cwd` (top-level, else nested under "message"). Returns "" on any failure.
 func firstCWD(jsonlPath string) string {
+	cwd, _ := ReadFileCWD(jsonlPath)
+	return cwd
+}
+
+// ReadFileCWD returns the first recorded directory, or an empty string at EOF.
+// Callers caching the result can distinguish an unreadable file from an empty one.
+func ReadFileCWD(jsonlPath string) (string, error) {
 	f, err := os.Open(jsonlPath)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer f.Close()
 
@@ -561,11 +569,14 @@ func firstCWD(jsonlPath string) string {
 		possibleCWD := bytes.Contains(line, []byte(`"cwd"`)) || bytes.Contains(line, []byte(`\u`))
 		if len(line) > 0 && possibleCWD && json.Unmarshal(line, &o) == nil {
 			if cwd := LineCWD(o); cwd != "" {
-				return cwd
+				return cwd, nil
 			}
 		}
+		if readErr == io.EOF {
+			return "", nil
+		}
 		if readErr != nil {
-			return ""
+			return "", readErr
 		}
 	}
 }
