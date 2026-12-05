@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -86,6 +88,13 @@ func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed
 			}
 		}
 		cands, reports, hitCeiling, vecCov = collectCandidates(scope, rawQuery, fetch, limit, p, qvecFn)
+	}
+
+	for _, path := range slices.Sorted(maps.Keys(opts.CatalogFailures)) {
+		reports = append(reports, ScopeReport{Dir: path, Status: ScopeSkippedError})
+	}
+	if len(opts.CatalogFailures) != 0 {
+		pathNoMatch = false
 	}
 
 	cands, droppedTurn := dropCurrentTurn(cands, opts.CurrentSession)

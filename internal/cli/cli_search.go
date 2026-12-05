@@ -26,10 +26,14 @@ import (
 )
 
 func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool) {
+	return thisSearchScope(w, o, nil)
+}
+
+func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
 	td = resolveTDir(o.Dir, o.DirSet)
 	if !o.DirSet || td != o.Dir {
 		if gitRoot := paths.GitRoot(o.Dir); gitRoot != "" {
-			all := allScope(context.Background(), o.Source, o.Reindex)
+			all := failed.All(context.Background(), o.Source, o.Reindex)
 			matched := scopes.FilterByProjectDir(all, o.Dir)
 			if len(matched) > 0 {
 				return matched, td, true
@@ -372,6 +376,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 	// build a scope list it would never use costs seconds of directory walking and
 	// git probing. The function is called only if the store cannot answer.
 	sopts := agentproto.SearchOpts{
+		CatalogFailures:  make(scopes.CatalogFailures),
 		Limit:            o.Limit,
 		Offset:           o.Offset,
 		Role:             o.Role,
@@ -399,7 +404,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 		}
 		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
-			sc, _, _ := thisScope(w, o)
+			sc, _, _ := thisSearchScope(w, o, sopts.CatalogFailures)
 			return sc
 		}
 		if projLabel != "" {
@@ -409,7 +414,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 		}
 	} else {
 		sopts.ScopeFallback = func() []view.Scope {
-			return allScope(ctx, o.Source, o.Reindex, o.IncludePath, o.ExcludePath)
+			return sopts.CatalogFailures.All(ctx, o.Source, o.Reindex, ppred)
 		}
 		label = "across all projects"
 	}
@@ -425,7 +430,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 	// existing answers immediately while a throttled background ingest nudge self-heals.
 	// Only explicit --reindex or explicit --dir overrides trigger synchronous refresh.
 	if o.Reindex || o.DirSet {
-		refreshThisProject(o)
+		refreshThisProject(o, sopts.CatalogFailures)
 	} else {
 		refreshActiveSessions(o.currentSession())
 		td := resolveTDir(o.Dir, o.DirSet)
@@ -501,7 +506,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 // locked, leaves the store as it was — the search still runs, it just answers
 // from what was already folded in. The indexing run's own write-through is what
 // carries the new rows into the store.
-func refreshThisProject(o *Options) {
+func refreshThisProject(o *Options, failed scopes.CatalogFailures) {
 	expDir := realpathExpand(o.Dir)
 	for _, reg := range sources.Registered() {
 		if o.Source != "" && o.Source != reg.ID {
@@ -525,7 +530,7 @@ func refreshThisProject(o *Options) {
 			continue
 		}
 		if reg.OptedIn == nil || reg.OptedIn(o.Source) {
-			scopes.RefreshCWD(reg.ID, reg.New(), expDir)
+			failed.RefreshCWD(reg.ID, reg.New(), expDir)
 		}
 	}
 }
