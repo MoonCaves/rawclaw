@@ -767,3 +767,7 @@ FTS5 treats uppercase AND, OR and NOT as binary operators and quoted input as a 
 ## Exact transcript search
 
 RawClaw keeps an explicit exact search on its keyword index even when an embedding provider is available. MARM returns its exact results before loading the encoder. [MARM exact retrieval (Apache-2.0)](https://github.com/Lyellr88/marm-memory/blob/a8534dd2a3692947ba3089f810ff335f3f765f53/marm-mcp-server/marm_mcp_server/core/memory_recall.py#L202-L224)
+
+## Tool marker scanning
+
+OpenClaw checks for tool-call and tool-result markers before it runs its history cleaners. RawClaw uses its existing case-sensitive tool header grammar for the same check. A plain message can pass through without allocating a builder or scanning for a run boundary. [OpenClaw tool-marker guard (MIT)](https://github.com/openclaw/openclaw/blob/e8b927db227a50e2cf8d6cc78421529afe943967/src/shared/text/downgraded-tool-call-text.ts#L116-L127) · [RawClaw marker grammar (MIT)](https://github.com/MoonCaves/rawclaw/blob/923d6b3e6714afa05c6362af976ae3436c5ae1a9/internal/parse/parse.go#L262-L278)

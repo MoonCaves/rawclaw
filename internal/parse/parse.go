@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -235,9 +236,14 @@ func StripTools(text string) string {
 	return collapseSpaces(stripped)
 }
 
+var reToolOpener = regexp.MustCompile(`\[TOOL(?:_RESULT)?[:\]]`)
+
 // removeToolRuns deletes every [TOOL...]/[TOOL_RESULT...] run, matching each run
 // non-greedily up to the next marker boundary.
 func removeToolRuns(text string) string {
+	if !reToolOpener.MatchString(text) {
+		return text
+	}
 	var out strings.Builder
 	i := 0
 	for i < len(text) {
