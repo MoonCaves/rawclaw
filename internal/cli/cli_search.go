@@ -31,14 +31,14 @@ func thisScope(w io.Writer, o *Options) (scope []view.Scope, td string, ok bool)
 }
 
 func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (scope []view.Scope, td string, ok bool) {
-	td = resolveTDir(o.Dir, o.DirSet)
-	if !o.DirSet || td != o.Dir {
-		if gitRoot := paths.GitRoot(o.Dir); gitRoot != "" {
-			all := allSearchScopes(failed, context.Background(), o.Source, o.Reindex)
-			matched := scopes.FilterByProjectDir(all, o.Dir)
-			if len(matched) > 0 {
-				return matched, td, true
-			}
+	if o.Source == "" || o.Source == "claude" {
+		td = resolveTDir(o.Dir, o.DirSet)
+	}
+	if !o.DirSet || td != paths.Realpath(paths.ExpandHome(o.Dir)) {
+		all := failed.All(context.Background(), o.Source, o.Reindex, scopes.ProjectDirPredicate(o.Dir))
+		matched := scopes.FilterByProjectDir(all, o.Dir)
+		if len(matched) > 0 {
+			return matched, td, true
 		}
 	}
 	if td == "" || !isDir(td) {
