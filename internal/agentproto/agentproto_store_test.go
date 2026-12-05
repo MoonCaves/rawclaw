@@ -454,7 +454,7 @@ func contains(xs []string, s string) bool {
 	return false
 }
 
-func TestSearchSameLabelConsolidatedOnly(t *testing.T) {
+func TestSearchSameLabelConsolidatedPaths(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	root := t.TempDir()
@@ -462,11 +462,7 @@ func TestSearchSameLabelConsolidatedOnly(t *testing.T) {
 		cwd := filepath.Join(root, name, "shared")
 		tdir := t.TempDir()
 		storeSession(t, tdir, name, cwd, 2, "saffron compass")
-		dbp, _, _, err := index.EnsureIndexed(tdir, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Remove(dbp); err != nil {
+		if _, _, _, err := index.EnsureIndexed(tdir, false); err != nil {
 			t.Fatal(err)
 		}
 	}

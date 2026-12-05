@@ -110,11 +110,15 @@ func ftsWhere(tbl ftsTable, match string, f Filter) (where []string, args []any)
 			args = append(args, p)
 		}
 	}
-	if len(f.CWDs) > 0 {
-		// A single binding leaves room for every directory in the ranked query.
-		encoded, _ := json.Marshal(f.CWDs)
-		where = append(where, "COALESCE(s.cwd,'') IN (SELECT value FROM json_each(?))")
-		args = append(args, string(encoded))
+	if f.CWDs != nil {
+		if len(f.CWDs) == 0 {
+			where = append(where, "1 = 0")
+		} else {
+			// A single binding leaves room for every directory in the ranked query.
+			encoded, _ := json.Marshal(f.CWDs)
+			where = append(where, "COALESCE(s.cwd,'') IN (SELECT value FROM json_each(?))")
+			args = append(args, string(encoded))
+		}
 	}
 	if f.SourceTool != "" {
 		where = append(where, "s.source_tool=?")

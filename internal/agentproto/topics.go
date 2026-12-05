@@ -229,6 +229,7 @@ func resolveStoreProjects(con *sql.DB, project string, projectsFilter []string, 
 		keep[sr.Project] = true
 	}
 	if includePath != "" || excludePath != "" {
+		directories = make([]string, 0, len(scopeRows))
 		pred := query.PathPredicate(includePath, excludePath)
 		matching := map[string]bool{}
 		for _, sr := range scopeRows {
