@@ -118,13 +118,13 @@ func orphanContainerScopes(sourceID string, liveDBs map[string]struct{}) []view.
 		if n <= 0 {
 			continue
 		}
-		// Use the same CWD-bearing scope as live discovery, container.go L55-L61
-		// @ee32e412d8c6113253b784de48439b6d87b16582 (MIT).
-		cwd := retainedProjectCWD(dbp)
+		// Attach the directory lookup to the emitted record just as the Claude
+		// adapter does with CWD: paths.ProjectCWD(dir) in internal/source/claude/claude.go
+		// L62-L66 @293bdeeb8e40941b1f4594fca46077ddcb6e009e (MIT).
 		out = append(out, view.Scope{
 			Project: containerOrphanLabel(sourceID, filepath.Base(dbp)),
 			DBP:     dbp,
-			CWD:     cwd,
+			CWD:     retainedProjectCWD(dbp),
 			Source:  sourceID,
 		})
 	}
