@@ -296,17 +296,26 @@ func EnsureDiscoveredContainers(dbp string, reindex bool, scan source.Discovery,
 }
 
 func ensureIndexedContainers(dbp string, reindex bool, scan source.Discovery, msgs MessagesFunc, sourceID, origin string) (nSessions int, status IndexStatus, err error) {
+	// Like Obsidian Vault MCP's rebuild transaction, an explicit rebuild owns
+	// the index lock. Ordinary refreshes retain SQLite's per-project locking.
+	if reindex {
+		fence, err := AcquireConsolidatedFence(context.Background())
+		if err != nil {
+			return 0, IndexStatusUnknown, err
+		}
+		defer func() {
+			if unlockErr := fence.Close(); err == nil && unlockErr != nil {
+				err = fmt.Errorf("release consolidated lock: %w", unlockErr)
+			}
+		}()
+	}
 	con, openErr := store.ConnectRW(dbp)
-	// Keep --reindex recovery for a cache SQLite cannot open. Other open
-	// failures, including a busy database, cannot authorize removal.
+	// A forced, complete rescan may replace an unreadable cache under the fence.
 	var sqliteErr *sqlite.Error
 	if reindex && scan.Complete && errors.As(openErr, &sqliteErr) {
 		switch sqliteErr.Code() & 0xff {
 		case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT:
-			if err := os.Remove(dbp); err != nil {
-				return 0, IndexStatusUnknown, errors.Join(openErr, err)
-			}
-			con, openErr = store.ConnectRW(dbp)
+			return repairContainerIndex(dbp, scan.Containers, msgs, sourceID, origin)
 		}
 	}
 	if openErr != nil {
