@@ -534,17 +534,19 @@ func refreshThisProject(o *Options, failed scopes.CatalogFailures) {
 		}
 		if reg.ID == "claude" {
 			td := searchTranscriptDir(o)
-			if useProjectDirectory(o, td) && (o.ThisProject || o.DirSet) && paths.GitRoot(o.Dir) != "" {
-				for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), o.Dir) {
-					if _, _, err := scopes.Resolve(sc, false); err != nil {
-						slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
+			if o.ThisProject || o.DirSet {
+				if useProjectDirectory(o, td) && paths.GitRoot(o.Dir) != "" {
+					for _, sc := range scopes.FilterByProjectDir(scopes.ClaudeLive(), o.Dir) {
+						if _, _, err := scopes.Resolve(sc, false); err != nil {
+							slog.Debug("search: current-project refresh failed", "project", sc.Project, "err", err)
+						}
 					}
+					continue
 				}
-			} else {
-				if td != "" && isDir(td) {
-					if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
-						slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
-					}
+			}
+			if td != "" && isDir(td) {
+				if _, _, err := scopes.Resolve(view.Scope{Project: paths.ProjectLabel(td), TDir: td}, false); err != nil {
+					slog.Debug("search: current-project refresh failed", "project", paths.ProjectLabel(td), "err", err)
 				}
 			}
 			continue
