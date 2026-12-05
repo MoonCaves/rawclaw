@@ -417,14 +417,8 @@ const inventedScopeRepairKey = "scope_invented_repair_done"
 // session, i.e. destroys exactly what durable retention exists to protect (D6).
 // A fresh or rebuilt db carries the columns via Schema, so the ALTERs no-op there.
 //
-// The backfill reads each session's own recorded cwd from its source_path,
-// memoized per directory: every session in a Claude project dir shares one cwd,
-// so this is one small file read per project, not one per session. A session
-// whose source file is gone (retained after an upstream purge) keeps NULL cwd
-// and takes its project from the enclosing directory name — but only where that
-// directory IS a project, which is the gate inside backfillScope. NULL is
-// deliberate: it reads as "not known", where "" would claim the session ran
-// somewhere nameless.
+// A live transcript supplies its own recorded cwd. The memoized directory
+// supplies the existing fallback for retained sessions and nested threads.
 //
 // A second pass repairs the labels an earlier binary invented before that gate
 // existed; see repairInventedScope.
@@ -572,11 +566,8 @@ func backfillScope(con *sql.DB) error {
 			scope = dirScope(dir)
 			byDir[dir] = scope
 		}
-		// The dir's own cwd answers for every session in it (one dir, one working
-		// directory), so the backfill reads one transcript per PROJECT rather
-		// than one per session — the difference between a handful of reads and
-		// thousands on a large index.
-		projectArg, cwdArg := scopeOf("", scope)
+		cwd := paths.FileCWD(t.path)
+		projectArg, cwdArg := scopeOf(cwd, scope)
 		if projectArg == nil && cwdArg == nil {
 			continue // nothing provable — leave NULL rather than invent a scope
 		}

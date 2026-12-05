@@ -145,6 +145,28 @@ func TestIndex_NestedThreadTakesProjectScope(t *testing.T) {
 	}
 }
 
+func TestBackfillScope_UsesEachLiveTranscript(t *testing.T) {
+	dir := t.TempDir()
+	con, _ := openTestDB(t)
+	if err := EnsureSchema(con, sourceClaude); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"earlier", "later"} {
+		path := filepath.Join(dir, id+".jsonl")
+		writeJSONL(t, path, `{"type":"user","cwd":"/w/`+id+`","message":{"role":"user","content":"hello"}}`)
+		if _, err := con.Exec("INSERT INTO sessions(id,message_count,source_path) VALUES(?,1,?)", id, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := backfillScope(con); err != nil {
+		t.Fatal(err)
+	}
+	project, cwd, _, _ := scopeOfSession(t, con, "later")
+	if project != "later" || cwd != "/w/later" {
+		t.Errorf("later scope = (%q, %q), want (later, /w/later)", project, cwd)
+	}
+}
+
 // TestBackfillScope_NestedThreadTakesProjectScope is the same guarantee on the
 // upgrade path, which cannot see a project dir handed to it and has to walk up
 // to one from each row's stored source_path.
@@ -241,8 +263,7 @@ func TestMigrateScopeColumns_UpgradesInPlace(t *testing.T) {
 	if !cwdOK || cwd != "/w/ledger" || project != "ledger" {
 		t.Errorf("live scope = (%q, %q, cwdOK=%v), want (%q, %q, true)", project, cwd, cwdOK, "ledger", "/w/ledger")
 	}
-	// The purged session shares the directory, so the memo answers for it too —
-	// this is what makes the backfill one read per project, not one per session.
+	// The purged session has no readable transcript, so it uses the directory fallback.
 	project, cwd, _, cwdOK = scopeOfSession(t, con, "purged")
 	if !cwdOK || cwd != "/w/ledger" || project != "ledger" {
 		t.Errorf("purged scope = (%q, %q, cwdOK=%v), want (%q, %q, true)", project, cwd, cwdOK, "ledger", "/w/ledger")
