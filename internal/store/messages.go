@@ -248,25 +248,23 @@ func MessageUUID(con *sql.DB, msgID int) string {
 	return uuid.String
 }
 
-// MessageMeta reads one message's ts_iso plus its session's parent_id,
-// is_subagent, and only_copy_since (the vector-candidate existence check). A
-// missing/churned row reads as ok=false; NULL fields read as their zero
-// values. [semantic.VecKNN]
-func MessageMeta(queryRow func(string, ...any) *sql.Row, msgID int) (iso, parent string, isSubagent bool, onlyCopySince float64, ok bool) {
-	var (
-		isoN     sql.NullString
-		parentN  sql.NullString
-		isSub    int
-		onlyCopy sql.NullFloat64
-	)
+// MessageMeta resolves a ranked vector to its original message and session metadata.
+func MessageMeta(queryRow func(string, ...any) *sql.Row, msgID int) (a SearchAnchor, ok bool) {
+	var uuid, role, iso, parent, content sql.NullString
+	var isSub int
+	var onlyCopy sql.NullFloat64
 	err := queryRow(
-		"SELECT m.ts_iso, s.parent_id, s.is_subagent, s.only_copy_since FROM messages m "+
-			"JOIN sessions s ON s.id=m.session_id WHERE m.id=?", msgID,
-	).Scan(&isoN, &parentN, &isSub, &onlyCopy)
+		`SELECT m.id, m.session_id, m.uuid, m.role, m.ts_iso, s.is_subagent, s.parent_id,
+		        m.content, s.only_copy_since, COALESCE(s.project,'')
+		   FROM messages m JOIN sessions s ON s.id=m.session_id
+		  WHERE m.id=?`, msgID,
+	).Scan(&a.ID, &a.SessionID, &uuid, &role, &iso, &isSub, &parent, &content, &onlyCopy, &a.Project)
 	if err != nil {
-		return "", "", false, 0, false
+		return SearchAnchor{}, false
 	}
-	return isoN.String, parentN.String, isSub != 0, onlyCopy.Float64, true
+	a.UUID, a.Role, a.ISO, a.Content = uuid.String, role.String, iso.String, content.String
+	a.Parent, a.IsSubagent, a.OnlyCopySince = parent.String, isSub != 0, onlyCopy.Float64
+	return a, true
 }
 
 // LastMessages returns a session's final `limit` messages as (role, content),

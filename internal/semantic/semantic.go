@@ -438,19 +438,19 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 	cand := knn(qvec, stored, k*3)
 	out := make([]VecHit, 0, min(k, len(cand)))
 	for _, c := range cand {
-		iso, parent, isSub, onlyCopy, ok := store.MessageMeta(tx.QueryRow, c.msgID)
+		a, ok := store.MessageMeta(tx.QueryRow, c.msgID)
 		if !ok { // churned / gone row
 			continue
 		}
-		if isSub && !f.IncludeSubagents {
+		if a.IsSubagent && !f.IncludeSubagents {
 			continue
 		}
 		out = append(out, VecHit{
 			ID:            c.msgID,
 			SessionID:     c.sid,
-			ISO:           iso,
-			Parent:        parent,
-			OnlyCopySince: onlyCopy, // 0 when NULL (present)
+			ISO:           a.ISO,
+			Parent:        a.Parent,
+			OnlyCopySince: a.OnlyCopySince, // 0 when NULL (present)
 			Dist:          c.sim,
 		})
 		if len(out) >= k {
