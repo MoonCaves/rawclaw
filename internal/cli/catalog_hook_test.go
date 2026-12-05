@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -89,8 +88,10 @@ func TestPrimeScripts_CatalogClaimNeverOpensExistingSpecialPath(t *testing.T) {
 							t.Fatal(err)
 						}
 					case "fifo":
-						if err := syscall.Mkfifo(entry, 0o644); err != nil {
-							t.Fatal(err)
+						// Lifted from openclaw/crabbox internal/providers/machine0/backend_test.go L997-L1000.
+
+						if output, err := exec.Command("mkfifo", "-m", "600", entry).CombinedOutput(); err != nil {
+							t.Fatalf("mkfifo: %v: %s", err, output)
 						}
 					case "directory":
 						if err := os.Mkdir(entry, 0o755); err != nil {
@@ -119,8 +120,10 @@ func TestPrimeScripts_CatalogClaimNeverOpensExistingSpecialPath(t *testing.T) {
 						}
 					case "symlink-fifo":
 						symlinkTarget = filepath.Join(catalogDir, "target-fifo")
-						if err := syscall.Mkfifo(symlinkTarget, 0o644); err != nil {
-							t.Fatal(err)
+						// Lifted from openclaw/crabbox internal/providers/machine0/backend_test.go L997-L1000.
+
+						if output, err := exec.Command("mkfifo", "-m", "600", symlinkTarget).CombinedOutput(); err != nil {
+							t.Fatalf("mkfifo: %v: %s", err, output)
 						}
 						if err := os.Symlink(symlinkTarget, entry); err != nil {
 							t.Fatal(err)

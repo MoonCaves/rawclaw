@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -189,8 +188,10 @@ func TestPrimeScripts_SessionStartCatalogClaimIsPathSafe(t *testing.T) {
 					var beforeMode os.FileMode
 					switch tt.kind {
 					case "fifo":
-						if err := syscall.Mkfifo(entry, 0o644); err != nil {
-							t.Fatal(err)
+						// Lifted from openclaw/crabbox internal/providers/machine0/backend_test.go L997-L1000.
+
+						if output, err := exec.Command("mkfifo", "-m", "600", entry).CombinedOutput(); err != nil {
+							t.Fatalf("mkfifo: %v: %s", err, output)
 						}
 					case "directory":
 						if err := os.Mkdir(entry, 0o755); err != nil {
