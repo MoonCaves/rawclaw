@@ -222,6 +222,17 @@ func TestMakeSnippet(t *testing.T) {
 }
 
 func TestBooleanToFTS5(t *testing.T) {
+	for _, raw := range []string{"red AND blue", "red OR blue", `"red OR blue" AND "gold AND black"`} {
+		if _, used := BooleanToFTS5(raw); !used {
+			t.Errorf("%q must retain its binary operator", raw)
+		}
+	}
+	for _, raw := range []string{`"red OR blue"`, `"red AND blue"`, `"red NOT blue"`, `"a && b"`, `"a || b"`} {
+		if _, used := BooleanToFTS5(raw); used {
+			t.Errorf("%q is a single literal phrase", raw)
+		}
+	}
+
 	t.Run("plain matches sanitize and no operators", func(t *testing.T) {
 		plain := "api_key rotation"
 		expr, used := BooleanToFTS5(plain)
