@@ -12,7 +12,7 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
-- Live Hermes search keeps hits from readable catalogs and reports incomplete coverage when another catalog cannot be read.
+- Live Hermes and Goose search keep hits from readable catalogs and reports incomplete coverage when another catalog cannot be read.
 
 - An explicit archive pull now refreshes foreign search indexes so newly pulled transcripts can be found on a machine that has already indexed local sessions.
 
