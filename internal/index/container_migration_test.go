@@ -66,7 +66,7 @@ func TestObsoleteContainerSchemaRollsBackOnUnreadablePayload(t *testing.T) {
 		reads++
 		return ok(c)
 	}
-	if n, status, err := EnsureIndexedContainers(dbp, true, sessions, retry, "hermes", ""); err != nil || status != IndexFresh || n != 2 {
+	if n, status, err := EnsureIndexedContainers(dbp, false, sessions, retry, "hermes", ""); err != nil || status != IndexFresh || n != 2 {
 		t.Fatalf("complete input must migrate both sessions: count %d, status %v, error %v", n, status, err)
 	}
 	if reads != len(sessions) {

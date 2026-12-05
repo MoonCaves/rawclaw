@@ -320,24 +320,20 @@ func ensureIndexedContainers(dbp string, reindex bool, scan source.Discovery, ms
 		if _, err := conn.ExecContext(ctx, "ALTER TABLE file_index ADD COLUMN byte_offset INTEGER"); err != nil {
 			return err
 		}
-		if err := readReplacementContainers(scan.Containers, msgs, sourceID, origin, func(p reindexContainerParams) error {
+		// A new FTS index over an empty messages table is complete. Subsequent
+		// inserts maintain it through the triggers installed by EnsureBaseSchema.
+		if _, err := conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1'); DELETE FROM meta WHERE key='"+trigramWatermarkKey+"'", trigramBackfillKey); err != nil {
+			return err
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
+			return err
+		}
+		if _, err := conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')", exactBackfillKey); err != nil {
+			return err
+		}
+		return readReplacementContainers(scan.Containers, msgs, sourceID, origin, func(p reindexContainerParams) error {
 			return writeContainerRows(ctx, conn.ExecContext, p)
-		}); err != nil {
-			return err
-		}
-		// Both FTS indexes and their insert triggers existed before the first
-		// replacement row. Publish their completion with those rows so a
-		// markerless old cache cannot reset and refill the new trigram index.
-		if _, err := conn.ExecContext(ctx, "INSERT OR REPLACE INTO meta(key,value) VALUES(?, '1'), (?, '1')", trigramBackfillKey, exactBackfillKey); err != nil {
-			return err
-		}
-		if _, err := conn.ExecContext(ctx, "DELETE FROM meta WHERE key=?", trigramWatermarkKey); err != nil {
-			return err
-		}
-		// The ordinary scan can now use these watermarks and run retention.
-		// A peer that won the schema race never enters this callback.
-		reindex = false
-		return nil
+		})
 	}
 	if err := ensureContainerSchema(con, sourceID, scan.Complete, populate); err != nil {
 		if isBusy(err) {

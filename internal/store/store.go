@@ -350,13 +350,13 @@ func EnsureBaseSchema(con *sql.DB, allowReplace bool, populate PopulateSchema) e
 	if applied {
 		return nil
 	}
+	// Lifted from androidx/androidx RoomConnectionManager.kt L255-L275.
+	// rawclaw: meta exists even on an empty cache.
 	var tableCount int
 	if err := conn.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name != 'meta' AND name NOT LIKE 'sqlite_%'").Scan(&tableCount); err != nil {
 		return err
 	}
-	if tableCount == 0 {
-		populate = nil // A new database initializes without migrating old rows.
-	} else if !allowReplace {
+	if !allowReplace && tableCount > 0 {
 		return errors.New("cannot replace an existing index schema with incomplete source inputs")
 	}
 	if _, err := conn.ExecContext(ctx, dropSQL); err != nil {
@@ -379,7 +379,8 @@ func EnsureBaseSchema(con *sql.DB, allowReplace bool, populate PopulateSchema) e
 	}
 	// Lifted from pressly/goose migration.go L322-L341.
 	// rawclaw: the existing BEGIN IMMEDIATE owns this connection and rollback.
-	if populate != nil {
+	// Synapse prepare_database.py L520-L522 invokes data upgrades only on existing databases.
+	if tableCount > 0 && populate != nil {
 		if err := populate(ctx, conn); err != nil {
 			return err
 		}
