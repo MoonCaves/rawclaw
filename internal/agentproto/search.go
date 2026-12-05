@@ -44,7 +44,7 @@ func Search(rawQuery string, scope []view.Scope, opts SearchOpts, embedder embed
 		Offset:           opts.Offset,
 		MinMessages:      opts.MinMessages,
 		RawMatch:         rawMatch,
-		SourcePrefix:     opts.SourcePrefix,
+		TranscriptDir:    opts.TranscriptDir,
 		Exact:            opts.Exact,
 	}
 

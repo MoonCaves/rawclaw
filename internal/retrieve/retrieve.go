@@ -116,10 +116,10 @@ type SearchParams struct {
 	// rather than a choice of which database to open. Both empty searches the
 	// whole corpus. Projects is an exact-match list the caller has already
 	// resolved (a path pattern is matched in Go, never pushed into SQL).
-	Projects     []string
-	CWDs         []string
-	SourcePrefix string
-	SourceTool   string
+	Projects      []string
+	CWDs          []string
+	TranscriptDir string
+	SourceTool    string
 
 	// Exact forces queries directly against the exact tokenchars table
 	// (messages_fts_exact) without stemmed fallback (Decision D4, calibre-style).
@@ -141,7 +141,7 @@ func storeFilterSort(p SearchParams) (store.Filter, store.Sort) {
 		Offset:           p.Offset,
 		Projects:         p.Projects,
 		CWDs:             p.CWDs,
-		SourcePrefix:     p.SourcePrefix,
+		TranscriptDir:    p.TranscriptDir,
 		SourceTool:       p.SourceTool,
 	}
 	switch p.Sort {

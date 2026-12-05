@@ -7,6 +7,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 )
 
@@ -30,10 +31,10 @@ type Filter struct {
 	// (--include-path) resolves it against DistinctProjects first and passes
 	// the projects that matched. Keeping the pattern out of SQL means the
 	// regex keeps Go's semantics instead of SQLite's.
-	Projects     []string // empty = every project; else s.project IN (...)
-	CWDs         []string // recorded working directories selected by the path patterns
-	SourcePrefix string   // Physical transcript-directory prefix, including its trailing separator.
-	SourceTool   string   // "" = every source; else s.source_tool = SourceTool
+	Projects      []string // empty = every project; else s.project IN (...)
+	CWDs          []string // recorded working directories selected by the path patterns
+	TranscriptDir string   // Physical folder containing the selected transcript files.
+	SourceTool    string   // "" = every source; else s.source_tool = SourceTool
 }
 
 // Sort selects the ORDER BY for SearchHits / SearchAnchors (D5).
@@ -106,9 +107,10 @@ func ftsWhere(tbl ftsTable, match string, f Filter) (where []string, args []any)
 		args = append(args, f.BeforeDate+"T23:59:59.999999999Z")
 	}
 	where, args = appendProjectFilters(where, args, f.Projects, f.CWDs)
-	if f.SourcePrefix != "" {
+	if f.TranscriptDir != "" {
+		prefix := strings.TrimRight(f.TranscriptDir, string(filepath.Separator)) + string(filepath.Separator)
 		where = append(where, "substr(s.source_path, 1, length(?)) = ?")
-		args = append(args, f.SourcePrefix, f.SourcePrefix)
+		args = append(args, prefix, prefix)
 	}
 	if f.SourceTool != "" {
 		where = append(where, "s.source_tool=?")

@@ -161,7 +161,7 @@ type SearchOpts struct {
 	Project          string
 	Projects         []string
 	ProjectDir       string
-	SourcePrefix     string
+	TranscriptDir    string
 	Source           string
 	Exact            bool
 	ScopeFallback    func() []view.Scope
