@@ -16,6 +16,10 @@ A forced scan rereads every listed container. The existing per-session transacti
 - RawClaw's existing retention regression requires both message and search-index content to survive source removal. Its rebuild skips explicit tombstones before admitting sessions. [Retention regression](https://github.com/MoonCaves/rawclaw/blob/0d504d97141ec9dbda6a30a422475971522023f6/internal/index/retention_test.go#L15-L73) · [Tombstone check](https://github.com/MoonCaves/rawclaw/blob/0d504d97141ec9dbda6a30a422475971522023f6/internal/index/rebuild.go#L154-L167)
 
 
+## Recorded directories for retained project indexes (#209)
+
+Each local container project index groups sessions from one recorded working directory. Recover that directory when the source has disappeared. A stored session with a missing source remains eligible, and an index containing no recorded directory has no known working directory. [AgentsView stored CWD for a missing source (MIT)](https://github.com/kenn-io/agentsview/blob/e567ba91eb75c03f7e543ee76325ce0086dfed98/internal/db/sessions.go#L3893-L3909) · [Backstory stored project directory (MIT)](https://github.com/RidgetopAi/backstory/blob/08ff4b58461cc0987be029991e25734253c04345/internal/store/projects.go#L151-L166) · [RawClaw single-directory cache grouping and directory-based scope (MIT)](https://github.com/MoonCaves/rawclaw/blob/ee32e412d8c6113253b784de48439b6d87b16582/internal/scopes/container.go#L33-L63)
+
 ## Hermes source help roster (2026-11-18)
 
 Source: created here as a factual documentation-adaptation record; linked immutable `MoonCaves/rawclaw@2e391b6af9901fb2e260a7552f05b68621437719` files own the facts ([MIT](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/LICENSE)).
