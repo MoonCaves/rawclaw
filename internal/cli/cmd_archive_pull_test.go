@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/MoonCaves/rawclaw/internal/agentproto"
 	"github.com/MoonCaves/rawclaw/internal/archive/archivetest"
 )
 
@@ -20,6 +24,69 @@ func TestArchivePullCmd_Refreshes(t *testing.T) {
 	}
 	if !strings.Contains(out, "refreshed") {
 		t.Errorf("explicit pull output = %q, want a refresh report (throttle bypassed)", out)
+	}
+}
+
+// A pull must make a new message searchable even when ordinary search already
+// has a consolidated store and would therefore skip per-project discovery.
+func TestArchivePullCmd_SearchAfterForeignAppend(t *testing.T) {
+	t.Run("cold", func(t *testing.T) {
+		fx := archivetest.Setup(t, "")
+		assertSearchAfterForeignAppend(t, fx)
+	})
+	t.Run("warm", func(t *testing.T) {
+		fx := archivetest.Setup(t, "")
+		if out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "ingest", "localsess"); err != nil {
+			t.Fatalf("warm local ingest: %v\n%s", err, out)
+		}
+		assertSearchAfterForeignAppend(t, fx)
+	})
+}
+
+func assertSearchAfterForeignAppend(t *testing.T, fx *archivetest.Fixture) {
+	t.Helper()
+	t.Setenv("RAWCLAW_BACKGROUND_INGEST", "off")
+	// Lifted from MoonCaves/rawclaw internal/archive/archivetest/archivetest.go L82-L96
+	// and internal/cli/cmd_freshness_test.go L334-L345.
+	clone := filepath.Join(t.TempDir(), "clone-b")
+	runGit(t, "", "clone", fx.Bare, clone)
+	transcript := filepath.Join(clone, archivetest.ForeignName, "claude", "-remote-proj", archivetest.ForeignSession+".jsonl")
+	f, err := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const newTurn = `{"type":"user","uuid":"9f3e1c25-1111-2222-3333-444455556666","timestamp":"2026-08-20T12:00:00Z","message":{"role":"user","content":"newarchivebeacon"}}` + "\n"
+	if _, err := f.WriteString(newTurn); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, clone, "add", "-A")
+	runGit(t, clone, "commit", "-m", "Append foreign turn")
+	runGit(t, clone, "push", "origin", "HEAD")
+
+	// Lifted from MoonCaves/rawclaw internal/cli/cmd_journey_delete_test.go L185-L202.
+	// Plain search and the original read ref follow internal/agentproto/archive_test.go L15-L34.
+	if out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "archive", "pull"); err != nil {
+		t.Fatalf("archive pull: %v\n%s", err, out)
+	}
+	out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "newarchivebeacon", "--json")
+	if err != nil {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	var result agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].ReadRef != archivetest.ForeignSession[:8]+":9f3e1c25" {
+		t.Fatalf("search after pull: %+v", result.Results)
+	}
+	oldRef := archivetest.ForeignSession[:8] + ":" + archivetest.ForeignUUID[:8]
+	out, err = runCmd(t, NewRootCmd(BuildInfo{}), "", "read", oldRef)
+	if err != nil || !strings.Contains(out, archivetest.ForeignBeacon) {
+		t.Fatalf("read %s: %v\n%s", oldRef, err, out)
 	}
 }
 
