@@ -906,6 +906,88 @@ func TestGitCommonRootSeparateGitDir(t *testing.T) {
 	}
 }
 
+func TestGitCommonRootRejectsIncompleteRepository(t *testing.T) {
+	top := t.TempDir()
+	initGitRepo(t, top)
+	root := filepath.Join(top, "nested")
+	initGitRepo(t, root)
+	gitDir := filepath.Join(root, ".git")
+	head := filepath.Join(gitDir, "HEAD")
+	for _, tt := range []struct {
+		head  string
+		valid bool
+	}{
+		{"ordinary file", false}, {"ref: HEAD", false}, {"ref: refs/heads/unborn", true},
+		{strings.Repeat("a", 40), true}, {strings.Repeat("b", 64), true}, {strings.Repeat("g", 40), false},
+	} {
+		if err := os.WriteFile(head, []byte(tt.head+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		want := top
+		if tt.valid {
+			want = root
+		}
+		if got := GitCommonRoot(root); got != Realpath(want) {
+			t.Fatalf("HEAD %q: root %q, want %q", tt.head, got, want)
+		}
+	}
+	if err := os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"objects", "refs"} {
+		dir := filepath.Join(gitDir, name)
+		if err := os.Rename(dir, dir+".gone"); err != nil {
+			t.Fatal(err)
+		}
+		if got := GitCommonRoot(root); got != Realpath(top) {
+			t.Errorf("without %s, root = %q", name, got)
+		}
+		if err := os.Rename(dir+".gone", dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestGitCommonRootDirectoryWithSharedStorage(t *testing.T) {
+	top := t.TempDir()
+	checkout := filepath.Join(top, "checkout")
+	initGitRepo(t, checkout)
+	metadata := filepath.Join(checkout, ".git")
+	common := filepath.Join(top, "shared")
+	if err := os.Mkdir(common, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"objects", "refs"} {
+		if err := os.Rename(filepath.Join(metadata, name), filepath.Join(common, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(metadata, "commondir"), []byte("../../shared\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", checkout, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture", "--allow-empty").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, out)
+	}
+	if got := GitCommonRoot(checkout); got != Realpath(checkout) {
+		t.Fatalf("root %q, want checkout %q", got, checkout)
+	}
+}
+
+func TestGitCommonRootRejectsGitfileWithInvalidHEAD(t *testing.T) {
+	tmp := t.TempDir()
+	work := filepath.Join(tmp, "checkout")
+	admin := filepath.Join(tmp, "metadata")
+	if out, err := exec.Command("git", "init", "-q", "--separate-git-dir", admin, work).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(admin, "HEAD"), []byte("ordinary file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := GitCommonRoot(work); got != "" {
+		t.Fatalf("gitfile pointing to invalid HEAD returned %q", got)
+	}
+}
+
 func TestGitCommonRoot(t *testing.T) {
 	tmp := t.TempDir()
 	mainRepo := filepath.Join(tmp, "main-repo")

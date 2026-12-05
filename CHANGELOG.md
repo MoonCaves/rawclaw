@@ -13,7 +13,7 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
-- A malformed `.git` pointer no longer assigns unrelated transcripts to the same working project.
+- Malformed `.git` pointers, invalid repository HEADs, and incomplete object or reference directories no longer assign unrelated transcripts to the same working project.
 
 - An empty ancestor `.git/` directory no longer combines unrelated workspaces in project-scoped search and browse.
 

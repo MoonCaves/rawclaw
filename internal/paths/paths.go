@@ -7,6 +7,7 @@ package paths
 import (
 	"bufio"
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -249,12 +250,11 @@ func GitCommonRoot(dir string) string {
 	for {
 		gitPath := filepath.Join(curr, ".git")
 		fi, err := os.Stat(gitPath)
-		if err == nil && fi.IsDir() {
-			if hasGitHEAD(gitPath) {
-				return curr
+		if err == nil {
+			root := gitMarkerRoot(curr, gitPath, fi.IsDir())
+			if root != "" || !fi.IsDir() {
+				return root
 			}
-		} else if err == nil {
-			return gitFileRoot(curr, gitPath)
 		}
 		parent := filepath.Dir(curr)
 		if parent == curr {
@@ -277,14 +277,43 @@ func hasGitHEAD(gitDir string) bool {
 		target, _ := os.Readlink(path)
 		return strings.HasPrefix(target, "refs/")
 	}
-	return head.Mode().IsRegular()
+	if !head.Mode().IsRegular() {
+		return false
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	// Git examines at most 255 bytes when recognizing a HEAD reference.
+	data, err := io.ReadAll(io.LimitReader(file, 255))
+	if err != nil {
+		return false
+	}
+	text := strings.TrimRight(string(data), "\r\n")
+	if ref, ok := strings.CutPrefix(text, "ref:"); ok {
+		return strings.HasPrefix(strings.TrimLeft(ref, " \t\n\v\f\r"), "refs/")
+	}
+	// go-git accepts both SHA-1 and SHA-256 detached HEADs.
+	switch len(text) {
+	case 40, 64:
+		_, err := hex.DecodeString(text)
+		return err == nil
+	}
+	return false
 }
 
-// Gitoxide distinguishes a linked worktree's private HEAD from the shared
-// objects and refs directories. An ordinary gitfile has no commondir.
-func gitFileRoot(worktree, file string) string {
-	gitDir, err := readGitPath(file, "gitdir: ")
-	if err != nil || !hasGitHEAD(gitDir) {
+// A directory marker belongs to its checkout even when commondir moves
+// its objects and refs elsewhere. Linked worktree pointers share a root.
+func gitMarkerRoot(worktree, gitDir string, directory bool) string {
+	if !directory {
+		target, err := readGitPath(gitDir, "gitdir: ")
+		if err != nil {
+			return ""
+		}
+		gitDir = target
+	}
+	if !hasGitHEAD(gitDir) {
 		return ""
 	}
 	common, err := readGitPath(filepath.Join(gitDir, "commondir"), "")
@@ -293,7 +322,7 @@ func gitFileRoot(worktree, file string) string {
 		common = gitDir
 	case err != nil:
 		return ""
-	default:
+	case !directory:
 		worktree = common
 		if filepath.Base(common) == ".git" {
 			worktree = filepath.Dir(common)
