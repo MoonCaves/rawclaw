@@ -463,8 +463,11 @@ func TestEnsureSchemaRebuildRollsBack(t *testing.T) {
 	if err := EnsureSchema(con, "claude"); err == nil || !strings.Contains(err.Error(), "reject test stamp") {
 		t.Fatalf("expected injected failure at the final schema stamp, got %v", err)
 	}
+	if got := scalar(t, con, "SELECT content FROM messages WHERE session_id='s'"); got != "rollbackword" {
+		t.Errorf("original message after rollback = %q, want rollbackword", got)
+	}
 	for _, table := range []string{"messages_fts", "messages_fts_trigram", "messages_fts_exact"} {
-		if got := scalarInt(t, con, "SELECT count(*) FROM "+table+"(?) JOIN messages ON messages.id="+table+".rowid", "rollbackword"); got != 1 {
+		if got := scalarInt(t, con, "SELECT count(*) FROM "+table+"(?)", "rollbackword"); got != 1 {
 			t.Errorf("%s searchable original messages after rollback = %d, want 1", table, got)
 		}
 	}
