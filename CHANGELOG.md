@@ -36,6 +36,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Changed
 
+- Project index refreshes reuse each discovered Claude transcript’s canonical path for retention and indexing, saving one filesystem path resolution per transcript per refresh.
+
 - `topics --help` now explains that a session lookup miss may build or refresh project indexes.
 - **Setup help guidance.** Disclose that Goose and Hermes shell hooks can record an empty working directory for paths containing double quotes, backslashes, or newlines; hook behavior is unchanged.
 - `--resume` honors `CLAUDE_CLI_NAME` for Claude sessions and quotes each printed argument as one shell word.

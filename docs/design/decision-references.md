@@ -451,6 +451,12 @@ This is a same-repository published-source adoption record, not external prior a
 
 - Returning a pinned connection to the Go SQL pool is separate from transaction success. Use ADK Go’s deferred cleanup when a SQLite writer takes an immediate transaction. [google/adk-go connection acquisition and cleanup, lines 206–217](https://github.com/google/adk-go/blob/ba8e3db31a9cf81f69c8d8969671a528423eefd9/memory/sqlitememory/store.go#L206-L217) · [Apache 2.0 license](https://github.com/google/adk-go/blob/ba8e3db31a9cf81f69c8d8969671a528423eefd9/LICENSE)
 
+## Project refresh path resolution (#103)
+
+RawClaw records the canonical path of each discovered Claude transcript for retention and uses that path to look up its indexing watermark. Zoekt resolves a path, records the resolved value in a set and reuses it downstream. Apply that pattern inside each project refresh. Record the path before checking file metadata so that a later stat failure still preserves discovery membership. [RawClaw index and retention inputs (MIT)](https://github.com/MoonCaves/rawclaw/blob/3dfa7a46836c3751db52a840dbadf648bef8fdf6/internal/index/index.go#L882-L925) · [Zoekt discovery (Apache-2.0)](https://github.com/sourcegraph/zoekt/blob/d3b208e5cdb0eb319522b29b777a8bd14905731d/cmd/zoekt-local-sync/discover.go#L48-L56)
+
+Session lookup still refreshes project indexes again when the parent-only query misses. A transcript can arrive between passes, and a writer can release a previously stale index. [Session lookup](https://github.com/MoonCaves/rawclaw/blob/3dfa7a46836c3751db52a840dbadf648bef8fdf6/internal/agentproto/locate.go#L185-L217)
+
 ## Installed hook JSON query (#89)
 
 The hidden catalog command adopts GitHub CLI's `--jq` reader/filter/writer path using its published Go library. It compiles into the existing executable. Version 2.12.2 works with RawClaw’s Go 1.24 minimum; newer releases require newer Go. The probe added four packages from three modules and about 1.1 MB to an unstripped 20.8 MB ARM64 binary. [GitHub CLI flag](https://github.com/cli/cli/blob/a2e5290fb623f189fd78b631d755e295a454ee42/pkg/cmd/api/api.go#L307-L313) · [Query execution](https://github.com/cli/cli/blob/a2e5290fb623f189fd78b631d755e295a454ee42/pkg/cmd/api/api.go#L520-L529) · [go-gh jq.Evaluate](https://github.com/cli/go-gh/blob/e1048dfe671b9aee9367a5e3e720831f4d64b33a/pkg/jq/jq.go#L19-L31) · [MIT](https://github.com/cli/go-gh/blob/e1048dfe671b9aee9367a5e3e720831f4d64b33a/LICENSE)
