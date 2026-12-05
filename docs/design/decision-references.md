@@ -704,6 +704,13 @@ QMD obtains the query embedding before starting a read transaction. Its nearest-
 
 ## Semantic search scope (#240)
 
+Knowns checks the source content hash before returning each vector hit. RawClaw hashes the same cleaned transcript representation used when embedding. AgentsView expands the ranked vector window when filtering leaves too few survivors. The SQLite rows loaded into this search bound its expansion. [Knowns source verification (MIT)](https://github.com/knowns-dev/knowns/blob/8e296e88195e8519bc132bf7ef3a00f41a6bb70d/internal/search/qdrant_validation.go#L74-L118) · [AgentsView candidate expansion (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L1562-L1606)
+
+
+OpenCrabs carries the indexed content hash with each scored candidate. Eigen validates ranked source chunks before emitting results. goRDFlib counts the offset as it iterates successful matches. [OpenCrabs ranked hash (MIT)](https://github.com/opencrabs/opencrabs/blob/30ca6ee80512685c0d434b30a97af35cfd076af8/src/memory/vector_search.rs#L129-L169) · [Eigen stale source check (MIT)](https://github.com/avifenesh/eigen/blob/c96f7e4fa49e13eace5e2324d025a1299db072c7/internal/retrieve/index.go#L293-L306) · [goRDFlib offset loop (BSD-3-Clause)](https://github.com/tggo/goRDFlib/blob/13398278639077e11ac40412eb7e58e5a177cef4/store/memory.go#L285-L302)
+
+
+
 AgentsView reads the winning message's own content, role, timestamp, project and parent session when enriching a semantic hit. RawClaw reads the same source fields along with its stable message UUID. [AgentsView semantic metadata (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2370-L2415)
 
 AgentsView joins semantic hits to source messages using both session and message identity. RawClaw applies that join to stored vectors before ranking, so a reused message row ID cannot select another session. [AgentsView SQLite message join (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2388-L2401)

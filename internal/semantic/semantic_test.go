@@ -788,3 +788,25 @@ func TestVecKNNFiltersBeforeTopK(t *testing.T) {
 		t.Fatalf("top scoped hit = %+v", hits)
 	}
 }
+
+func TestVecKNNSkipsChangedContentsBeforeOffset(t *testing.T) {
+	con := openTestDB(t)
+	emb := fakeEmbedder{vecs: map[string][]float64{}}
+	var ids []int
+	for i, vec := range [][]float64{{1, 0}, {.9, .1}, {.8, .2}} {
+		content := fmt.Sprintf("original nautical passage number %d", i)
+		sid := fmt.Sprintf("nautical-%d", i)
+		ids = append(ids, addMessage(t, con, sid, "user", content, "2026-09-10T12:44:00Z", 0, ""))
+		emb.vecs[content] = vec
+	}
+	if _, err := VecIndex(context.Background(), con, emb, 0); err != nil {
+		t.Fatal(err)
+	}
+	storetest.SetMessageContent(t, con, ids[0], "Unrelated rock collection was catalogued.")
+	for offset, want := range ids[1:] {
+		hits := VecKNN(con, []float64{1, 0}, 1, store.Filter{Offset: offset})
+		if len(hits) != 1 || hits[0].ID != want {
+			t.Fatalf("offset %d hits = %+v, want %d", offset, hits, want)
+		}
+	}
+}

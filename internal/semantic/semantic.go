@@ -31,6 +31,7 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/parse"
 	"github.com/MoonCaves/rawclaw/internal/retrieve"
 	"github.com/MoonCaves/rawclaw/internal/store"
+	"github.com/MoonCaves/rawclaw/internal/text"
 )
 
 // MinChars skips trivial messages (greetings, acks).
@@ -303,6 +304,7 @@ type ranked struct {
 	sim   float64
 	msgID int
 	sid   string
+	hash  string
 }
 
 type rankedHeap []ranked
@@ -391,7 +393,7 @@ func knn(qvec []float64, rows []store.VecRow, k int) []ranked {
 		if vn == 0 {
 			vn = 1.0
 		}
-		candidate := ranked{sim: dot / (qn * vn), msgID: r.MsgID, sid: r.SessionID}
+		candidate := ranked{sim: dot / (qn * vn), msgID: r.MsgID, sid: r.SessionID, hash: r.ContentHash}
 		if len(out) < k {
 			heap.Push(&out, candidate)
 		} else if rankedBefore(candidate, out[0]) {
@@ -431,23 +433,39 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 		return []VecHit{}
 	}
 
-	cand := knn(qvec, stored, k*3)
-	out := make([]VecHit, 0, min(k, len(cand)))
-	for _, c := range cand {
-		a, ok := store.MessageMeta(tx.QueryRow, c.msgID)
-		if !ok { // churned / gone row
-			continue
+	// AgentsView expands the candidate window when validation leaves too few live hits.
+	window := min(k*3, len(stored))
+	out := make([]VecHit, 0, min(k, len(stored)))
+	for {
+		out = out[:0]
+		skipped := 0
+		for _, c := range knn(qvec, stored, window) {
+			a, ok := store.MessageMeta(tx.QueryRow, c.msgID)
+			if !ok || a.UUID == "" {
+				continue
+			}
+			if a.IsSubagent && !f.IncludeSubagents {
+				continue
+			}
+			body, _ := cleanCandidate(a.Content)
+			if contentHash(body) != c.hash {
+				continue
+			}
+			if skipped < f.Offset {
+				skipped++
+				continue
+			}
+			a.Snippet = text.CapRunes(body, 200)
+			a.Content = ""
+			out = append(out, VecHit{SearchAnchor: a, Dist: c.sim})
+			if len(out) == k {
+				break
+			}
 		}
-		if a.IsSubagent && !f.IncludeSubagents {
-			continue
-		}
-		out = append(out, VecHit{
-			SearchAnchor: a,
-			Dist:         c.sim,
-		})
-		if len(out) >= k {
+		if len(out) == k || window == len(stored) {
 			break
 		}
+		window = min(window*2, len(stored))
 	}
 	if err := tx.Commit(); err != nil {
 		return []VecHit{}
@@ -475,7 +493,7 @@ func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, f sto
 				ID: v.ID, UUID: v.UUID, SessionID: v.SessionID, Project: v.Project,
 				ISO: v.ISO, Role: v.Role, Parent: v.Parent, IsSubagent: v.IsSubagent,
 				OnlyCopySince: v.OnlyCopySince,
-				Snip:          parse.Disp(v.Content, false, 200),
+				Snip:          v.Snippet,
 			}
 		}
 	}
