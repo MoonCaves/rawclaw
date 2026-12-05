@@ -32,9 +32,6 @@ func containerScopes(sourceID string, adapter source.Source, labelFn func(string
 
 	byCWD := map[string][]source.Container{}
 	for _, c := range containers {
-		if pathPred != nil && !pathPred(c.CWD) {
-			continue
-		}
 		byCWD[c.CWD] = append(byCWD[c.CWD], c)
 	}
 	cwds := make([]string, 0, len(byCWD))
@@ -47,7 +44,12 @@ func containerScopes(sourceID string, adapter source.Source, labelFn func(string
 	liveDBs := make(map[string]struct{}, len(cwds))
 	for _, cwd := range cwds {
 		dbp := containerDBPath(sourceID, cwd)
+		// Lifted from ProphetSe7en/qui-sync internal/core/export.go L181-L197.
+		// Excluded projects still count as present during orphan reconciliation.
 		liveDBs[dbp] = struct{}{}
+		if pathPred != nil && !pathPred(cwd) {
+			continue
+		}
 		_, istatus, ierr := index.EnsureIndexedContainers(dbp, reindex, byCWD[cwd], adapter.Messages, sourceID, "")
 		if ierr != nil {
 			slog.Warn("scopes: "+sourceID+" index failed", "cwd", cwd, "err", ierr)
