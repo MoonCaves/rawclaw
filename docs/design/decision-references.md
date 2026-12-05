@@ -660,6 +660,8 @@ The source uses go-critic’s documented equivalent `else if` form for the trans
 
 The Claude Agent SDK dispatches a requested directory to its directory-specific session reader. MothX reads the selected session directory, resolves its stored working directories and supplies them to one ranked query. Claude Sessions Search filters individual transcripts by their recorded working directories and labels each result from that session's metadata. [SDK directory dispatch (MIT)](https://github.com/anthropics/claude-agent-sdk-python/blob/6a1d71ee3c28fb5d01bd4a8fe5e6fdcf41ba4981/src/claude_agent_sdk/_internal/sessions.py#L722-L738) · [MothX directory search (MIT)](https://github.com/oschina/mothx/blob/b6be58fee81dfa705b1a7074736abe33d2f8630b/internal/session/session.go#L432-L461) · [Claude Sessions Search filter and result labels (MIT)](https://github.com/gojira/claude-sessions-search/blob/b0701d72d581a066752c2c95d20e8c17ced39885/src/claude_sessions_search/cli.py#L217-L253)
 
+AI Toolkit's session reader uses the supplied physical project directory directly when present and otherwise resolves it from the caller's working directory. [Explicit transcript folder selection (Apache-2.0)](https://github.com/softspark/ai-toolkit/blob/bde3f7421192ae216b9a315b3a703de811df1585/scripts/session_token_stats.py#L257-L266)
+
 ## Scoped browse within a read snapshot (#212)
 
 DocSetQuery checks a candidate's resolved path when it is present and keeps an entry identified by ID when its path is absent. RawClaw uses its existing path predicate for recorded directories. [DocSetQuery candidate traversal (MIT)](https://github.com/PaulSolt/DocSetQuery/blob/ba68aabe2c84e907789d4c0043f97568ec8cdcfd/tools/docset_query.py#L353-L368)
