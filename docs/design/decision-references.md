@@ -352,3 +352,38 @@ The correspondence is bounded to exact identity before unique-prefix fallback. M
 - Repository: `NousResearch/hermes-agent` at immutable revision `30bff5e45c389bdc3b6cd42515ab5bb8f2f083d6` ([MIT](https://github.com/NousResearch/hermes-agent/blob/30bff5e45c389bdc3b6cd42515ab5bb8f2f083d6/LICENSE)): [`persistence/conversation/sessions.py` lines 356–363](https://github.com/NousResearch/hermes-agent/blob/30bff5e45c389bdc3b6cd42515ab5bb8f2f083d6/persistence/conversation/sessions.py#L356-L363) and [lines 408–432](https://github.com/NousResearch/hermes-agent/blob/30bff5e45c389bdc3b6cd42515ab5bb8f2f083d6/persistence/conversation/sessions.py#L408-L432) define both `cwd` and `parent_session_id` as `Optional[str]` (`None` / SQL `NULL` allowed).
 - Repository: `golang/go` at immutable revision `3901409b5d0fb7c85a3e6730a59943cc93b2835c` ([BSD-3-Clause](https://github.com/golang/go/blob/3901409b5d0fb7c85a3e6730a59943cc93b2835c/LICENSE)): [`src/database/sql/sql.go` lines 189–207](https://github.com/golang/go/blob/3901409b5d0fb7c85a3e6730a59943cc93b2835c/src/database/sql/sql.go#L189-L207) and [`src/database/sql/sql_test.go` lines 1789–1799](https://github.com/golang/go/blob/3901409b5d0fb7c85a3e6730a59943cc93b2835c/src/database/sql/sql_test.go#L1789-L1799) define `sql.NullString` and verify `Scan(nil)` returns empty `String` (`""`) with `Valid: false`.
 - Same-repo precedent: `MoonCaves/rawclaw` at immutable revision `2e391b6af9901fb2e260a7552f05b68621437719` ([MIT](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/LICENSE)): [`internal/source/hermes/hermes.go` lines 85–98](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes.go#L85-L98) and [lines 166–178](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes.go#L166-L178) scan nullable `parent_session_id` into `sql.NullString`; [`internal/source/hermes/hermes_test.go` lines 18–48](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes_test.go#L18-L48) and [lines 60–114](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/hermes/hermes_test.go#L60-L114) declare `cwd TEXT` nullable and assert `Discover`/`lookup`.
+
+## Lifetime lock for detached archive autosync
+
+A foreground trigger checks the existing five-minute token, obtains a nonblocking file lock, rechecks the token, and passes the held file to its detached worker. Closing the parent’s copy leaves ownership with the worker until it exits. The existing Git archive transfer lock remains in place.
+
+- Both platform handoffs follow the Daedalus installation lock. Unix passes the open file through Go's extra descriptor list. The receiving worker marks the descriptor close-on-exec before starting Git. Windows opens the lock with no sharing, marks its handle inheritable, and passes it through Go's explicit additional-handle list. [Unix handoff and close-on-exec](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_unix.go#L13-L55) · [Windows handoff](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lockpass_windows.go#L18-L34) · [Exclusive Windows open](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/desktop/lock_windows.go#L11-L26)
+- RawClaw passes exactly one extra Unix descriptor. The hidden worker uses the marker only to prevent propagation to descendants. It makes no authorization or archive decision based on an inherited descriptor. The Windows worker needs no handle identifier. The native process handle list limits inheritance to the named children. [Go process startup](https://github.com/golang/go/blob/9f5405cb10388d27afa4b6c774bca19017a64c3a/src/syscall/exec_windows.go#L441-L490)
+- The nonblocking flock, close-on-error and child ownership after closing the parent's descriptor also appear in Beads. [Acquire](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/storage/dbproxy/util/flock.go#L27-L48) · [Nonblocking flock](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/internal/lockfile/lock_unix.go#L14-L27) · [Transfer test](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/cmd/bd/proxied_local_identity_lifecycle_linux_test.go#L465-L510) · [MIT license](https://github.com/gastownhall/beads/blob/c9d5848a9f844883f269ec59442bb95a0fdc5311/LICENSE)
+- The Windows open also appears in [davidmz/owysync](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/internal/localfs/lock_windows.go#L13-L28). [MIT license](https://github.com/davidmz/owysync/blob/0258bc2c2347b1383e27ea420ce5816685e13dba/LICENSE)
+- The existing [archive pull](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/pull.go#L28-L44) checks freshness before and after acquiring ownership. The autosync path keeps its existing [clock and token rules](https://github.com/MoonCaves/rawclaw/blob/09062f76704df8a1223570c40ce5eb9d86e339ec/internal/archive/autosync.go#L24-L55).
+- The held/released assertions follow [uvwt/agentdock's process lock test](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/internal/fs/processlock/lock_test.go#L11-L26). [Apache-2.0 license](https://github.com/uvwt/agentdock/blob/96cbbfcbb94f768b115e404f077b5f9eac5e6d43/LICENSE)
+
+Daedalus license for the adapted handoff ([upstream MIT](https://github.com/anchor-inference/daedalus/blob/b5e217706126876985682ab1b21de7699f855afe/LICENSE))
+
+> MIT License
+>
+> Copyright (c) 2026 Aleksandr Tikhonov
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
