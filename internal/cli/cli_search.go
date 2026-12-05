@@ -34,7 +34,7 @@ func thisSearchScope(w io.Writer, o *Options, failed scopes.CatalogFailures) (sc
 	if o.Source == "" || o.Source == "claude" {
 		td = resolveTDir(o.Dir, o.DirSet)
 	}
-	if !o.DirSet || td != o.Dir {
+	if !o.DirSet || td != paths.Realpath(paths.ExpandHome(o.Dir)) {
 		all := failed.All(context.Background(), o.Source, o.Reindex, scopes.ProjectDirPredicate(o.Dir))
 		matched := scopes.FilterByProjectDir(all, o.Dir)
 		if len(matched) > 0 {

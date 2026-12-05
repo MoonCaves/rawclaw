@@ -135,3 +135,34 @@ func TestThisProjectNonGitReindex(t *testing.T) {
 		t.Errorf("selected directory created %d Codex databases, want 1: %v", len(dbs), dbs)
 	}
 }
+
+func TestRelativeExplicitTranscriptDirectory(t *testing.T) {
+	newCfgRoot(t)
+	dir := t.TempDir()
+	writeIndexedSession(t, dir, "loose", "claude-session", "2026-09-04T10:00:00Z", "meadow")
+	project := filepath.Join(dir, "loose")
+	t.Chdir(project)
+	hermesHome := t.TempDir()
+	t.Setenv("HERMES_HOME", hermesHome)
+	db := hermesCoverageDB(t, hermesHome)
+	defer db.Close()
+	if _, err := db.Exec("INSERT INTO sessions VALUES ('hermes-session', ?, NULL, 1)", project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO messages VALUES (1, 'hermes-session', 'user', 'meadow', NULL, NULL, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{".", project} {
+		out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "meadow", "--this-project", "--reindex", "--json", "--dir", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env agentproto.SearchEnvelope
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatal(err)
+		}
+		if len(env.Results) != 1 || env.Results[0].SessionID != "claude-session" {
+			t.Errorf("explicit transcript directory %q: %+v", dir, env.Results)
+		}
+	}
+}
