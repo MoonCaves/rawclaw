@@ -318,7 +318,7 @@ func browseScopeJSON(o *Options, projects int, rows []view.BrowseAllRow, stale b
 }
 
 // runSearch dispatches a query to the FALLBACK / BRIEF / DISCOVERY shapes.
-func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) error {
+func runSearch(ctx context.Context, w, errOut io.Writer, o *Options, args []string) error {
 	q := strings.Join(args, " ")
 	ftsExpr, usedOps := query.BooleanToFTS5(q)
 	rawMatch := ""
@@ -399,7 +399,7 @@ func runSearch(ctx context.Context, w io.Writer, o *Options, args []string) erro
 		}
 		sopts.ProjectDir = o.Dir
 		sopts.ScopeFallback = func() []view.Scope {
-			sc, _, _ := thisScope(w, o)
+			sc, _, _ := thisScope(errOut, o)
 			return sc
 		}
 		if projLabel != "" {

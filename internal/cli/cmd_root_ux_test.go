@@ -442,3 +442,25 @@ func TestBrowseSourceJSONCarriesSource(t *testing.T) {
 		t.Errorf("browse JSON does not carry the source scope:\n%s", out)
 	}
 }
+
+func TestSearchMissingExplicitDirValidJSON(t *testing.T) {
+	newCfgRoot(t)
+	cmd := NewRootCmd(BuildInfo{})
+	var out, errOut strings.Builder
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"search", "absent", "--source", "codex", "--this-project", "--reindex", "--json", "--dir", "/work/no-history"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var result agentproto.SearchEnvelope
+	if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
+		t.Fatalf("invalid search JSON: %v: %s", err, out.String())
+	}
+	if len(result.Results) != 0 {
+		t.Errorf("empty directory: unexpected results: %+v", result.Results)
+	}
+	if !strings.Contains(errOut.String(), "No transcript history for --dir") {
+		t.Errorf("missing diagnostic: %s", errOut.String())
+	}
+}

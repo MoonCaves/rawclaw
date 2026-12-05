@@ -517,7 +517,7 @@ func runRoot(cmd *cobra.Command, o *Options, args []string) error {
 		return nil
 	}
 
-	if err := runSearch(ctx, out, o, args); err != nil {
+	if err := runSearch(ctx, out, cmd.ErrOrStderr(), o, args); err != nil {
 		return err
 	}
 	// Results are already printed; the sync-on-invoke trigger fires last so
