@@ -12,6 +12,10 @@ Source: created here as a factual documentation-adaptation record; linked immuta
 - Existing surrounding help wording: [cli_options.go174](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/cli/cli_options.go#L174-L174) supplies the unchanged default-search statement and Goose caveat; the adaptation appends the already implemented Hermes ID in builtin order.
 
 This list adaptation documents existing behavior; it adds no discovery/default choice and has no literal full-help donor. Original `1d99790` REJECT remains preserved. Revised commit `594efa09c9f32e432d2deb5efa233df5e13b1319` received normal pre-push gate APPROVE for the exact range `2e391b6af9901fb2e260a7552f05b68621437719..594efa09c9f32e432d2deb5efa233df5e13b1319` (diff `ad04fba1da8a`) and was published as draft PR #171. That receipt covers only the exact range above; every subsequent diff, including this note correction, requires its own normal gate evaluation before push and publication.
+## POSIX FIFO fixtures for shell-hook tests
+
+The shell-hook tests create a private named pipe with the POSIX utility and mode `0600`, using the same fixture operation as the donor. They compare the observed mode before and after the hook. [Upstream implementation](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/internal/providers/machine0/backend_test.go#L997-L1000) · [MIT license](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/LICENSE)
+
 ## Native filesystem directory completion (2026-11-18)
 
 Source: `sigstore/cosign` at immutable revision `0743bfcff5f81ec49ffcea2f61b98938f6ba70ec` supplies the proposed application call unit; `spf13/cobra` at `88b30ab89da2d0d0abb153818746c5a2d30eccec` (v1.10.2) owns the native mechanism.
