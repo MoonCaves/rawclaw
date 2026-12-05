@@ -96,5 +96,5 @@ Single-context — `CONTEXT.md` + `docs/adr/` at the repo root (neither exists y
 - [docs/design/runtime-catalog-directory-probe.md](docs/design/runtime-catalog-directory-probe.md) — bounded Goose/Hermes catalog directory and symlink-to-directory reproduction.
 - [docs/design/session-topic-miss-probe.md](docs/design/session-topic-miss-probe.md) — bounded session-topic miss indexing and unique-source hit/miss refresh measurements.
 
-- [docs/design/hook-catalog-private-serializer.md](docs/design/hook-catalog-private-serializer.md) — native Claude/Codex private metadata serialization, its upstream sources and remaining shell limitations.
+- [docs/design/hook-catalog-private-serializer.md](docs/design/hook-catalog-private-serializer.md) — the installed Claude, Codex and Antigravity event decoder and private catalog serializer.
 - [docs/design/takeover-path-measurements.md](docs/design/takeover-path-measurements.md) — historical takeover measurements and bounded outline/system-read verification.

@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 
 	"github.com/MoonCaves/rawclaw/internal/paths"
+	"github.com/cli/go-gh/v2/pkg/jq"
 	"github.com/spf13/cobra"
 )
 
@@ -62,17 +63,24 @@ func newPrewarmCmd() *cobra.Command {
 }
 */
 func newHookCatalogCmd() *cobra.Command {
-	var output, sessionID, source string
+	// Lifted from cli/cli pkg/cmd/api/api.go L310,L520-L529; the response body
+	// and output writer here are Cobra's stdin and stdout.
+	var output, sessionID, source, filter string
 	cmd := &cobra.Command{
 		Use:           "hook-catalog",
 		Short:         "Write private session catalog metadata",
 		Hidden:        true,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if filter != "" {
+				return jq.Evaluate(cmd.InOrStdin(), cmd.OutOrStdout(), filter)
+			}
 			runHookCatalog(cmd.InOrStdin(), output, sessionID, source)
+			return nil
 		},
 	}
+	cmd.Flags().StringVarP(&filter, "jq", "q", "", "query to select values from hook JSON using jq syntax")
 	cmd.Flags().StringVar(&output, "output", "", "existing private catalog entry path")
 	cmd.Flags().StringVar(&sessionID, "session-id", "", "shell-selected session identifier")
 	cmd.Flags().StringVar(&source, "source", "", "fixed hook runtime source")

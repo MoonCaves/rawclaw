@@ -49,12 +49,8 @@ func newSetupCmd() *cobra.Command {
 			"and a config file that still holds one survives with it intact. Ejecting on a " +
 			"machine with nothing installed is a clean no-op. Known limitation: Codex may keep " +
 			"a stale per-hook trust-state row in its own config after eject — that format is " +
-			// Lifted from MoonCaves/rawclaw internal/cli/cmd_setup.go L52-L54 @d66847b317ab69b46de47e03d313f130bc34f663 (MIT).
-			// Same-repository HELP wording only; no runtime-algorithm provenance.
 			"undocumented and deliberately not touched here, so review it yourself if it matters. " +
-			"Claude Code and Codex use native JSON decoding for catalog working directories and transcript paths. " +
-			"Their session IDs and event names still use shell extraction, which can truncate values containing escaped quotes. " +
-			"Antigravity also uses shell extraction for catalog metadata, so escaped quotes can make its catalog paths incorrect.\n\n" +
+			"Claude Code, Codex, and Antigravity hooks decode session events and catalog paths as JSON.\n\n" +
 			// Lifted from MoonCaves/rawclaw internal/cli/cmd_setup.go L53-L54 @ea008640d8e092106965712f683dc1c02f52ce0e (MIT).
 			// Same-repository HELP wording only; no runtime-algorithm provenance.
 			"Known limitation: Goose and Hermes shell hooks can record an empty working directory " +
