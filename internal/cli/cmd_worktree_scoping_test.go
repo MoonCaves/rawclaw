@@ -223,3 +223,34 @@ func TestExplicitTranscriptDirectoryKeepsEquallyNamedFoldersSeparate(t *testing.
 		}
 	}
 }
+
+func TestExplicitTranscriptDirectoryFiltersEachRecordedWorkspace(t *testing.T) {
+	newCfgRoot(t)
+	root := t.TempDir()
+	folder := filepath.Join(root, "transcripts")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"left", "right"} {
+		id := fmt.Sprintf("%08d-1111-2222-3333-111111111111", i+1)
+		row := fmt.Sprintf(`{"type":"user","uuid":%q,"cwd":%q,"timestamp":"2026-06-02T10:00:00Z","message":{"role":"user","content":"saffron compass"}}`, id+"-u0", filepath.Join(root, name))
+		if err := os.WriteFile(filepath.Join(folder, id+".jsonl"), []byte(row+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, name := range []string{"left", "right"} {
+		out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "search", "saffron", "--source", "claude",
+			"--this-project", "--dir", folder, "--include-path", name, "--reindex", "--json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env agentproto.SearchEnvelope
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("%08d-1111-2222-3333-111111111111", i+1)
+		if len(env.Results) != 1 || env.Results[0].SessionID != want {
+			t.Fatalf("workspace %s: got %+v, want %s", name, env.Results, want)
+		}
+	}
+}
