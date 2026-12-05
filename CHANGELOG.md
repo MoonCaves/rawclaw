@@ -12,6 +12,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- An explicit archive pull now refreshes foreign search indexes so newly pulled transcripts can be found on a machine that has already indexed local sessions.
+
 - Overlapping ingest hooks now initialize a shared cache atomically. Ingest also repairs missing search triggers and inconsistent search-index rows left by earlier competing rebuilds.
 - Forced container searches reread live sessions and preserve retained history after the source removes a session.
 

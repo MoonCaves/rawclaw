@@ -156,6 +156,9 @@ func newArchivePullCmd() *cobra.Command {
 				return fmt.Errorf("archive pull: %w", err)
 			}
 			if pulled {
+				// Lifted from sourcegraph/zoekt cmd/zoekt-dynamic-indexserver/main.go L105-L122:
+				// index after the fetch completes, including an up-to-date fetch.
+				a.Scopes(cmd.Context(), false)
 				fmt.Fprintf(out, "Archive refreshed from %s.\n", a.Remote())
 			} else {
 				fmt.Fprintln(out, "Archive pull skipped (pulled recently; --throttle honors the sync window).")
