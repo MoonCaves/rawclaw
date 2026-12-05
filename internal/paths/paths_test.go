@@ -948,6 +948,31 @@ func TestGitCommonRootRejectsIncompleteRepository(t *testing.T) {
 	}
 }
 
+func TestGitCommonRootDirectoryWithSharedStorage(t *testing.T) {
+	top := t.TempDir()
+	checkout := filepath.Join(top, "checkout")
+	initGitRepo(t, checkout)
+	metadata := filepath.Join(checkout, ".git")
+	common := filepath.Join(top, "shared")
+	if err := os.Mkdir(common, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"objects", "refs"} {
+		if err := os.Rename(filepath.Join(metadata, name), filepath.Join(common, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(metadata, "commondir"), []byte("../../shared\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", checkout, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture", "--allow-empty").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, out)
+	}
+	if got := GitCommonRoot(checkout); got != Realpath(checkout) {
+		t.Fatalf("root %q, want checkout %q", got, checkout)
+	}
+}
+
 func TestGitCommonRootRejectsGitfileWithInvalidHEAD(t *testing.T) {
 	tmp := t.TempDir()
 	work := filepath.Join(tmp, "checkout")

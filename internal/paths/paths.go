@@ -247,12 +247,11 @@ func GitCommonRoot(dir string) string {
 	for {
 		gitPath := filepath.Join(curr, ".git")
 		fi, err := os.Stat(gitPath)
-		if err == nil && fi.IsDir() {
-			if hasGitHEAD(gitPath) && hasGitObjectStore(gitPath) {
-				return curr
+		if err == nil {
+			root := gitMarkerRoot(curr, gitPath, fi.IsDir())
+			if root != "" || !fi.IsDir() {
+				return root
 			}
-		} else if err == nil {
-			return gitFileRoot(curr, gitPath)
 		}
 		parent := filepath.Dir(curr)
 		if parent == curr {
@@ -301,11 +300,17 @@ func hasGitHEAD(gitDir string) bool {
 	return false
 }
 
-// Gitoxide distinguishes a linked worktree's private HEAD from the shared
-// objects and refs directories. An ordinary gitfile has no commondir.
-func gitFileRoot(worktree, file string) string {
-	gitDir, err := readGitPath(file, "gitdir: ")
-	if err != nil || !hasGitHEAD(gitDir) {
+// A directory marker belongs to its checkout even when commondir moves
+// its objects and refs elsewhere. Linked worktree pointers share a root.
+func gitMarkerRoot(worktree, gitDir string, directory bool) string {
+	if !directory {
+		target, err := readGitPath(gitDir, "gitdir: ")
+		if err != nil {
+			return ""
+		}
+		gitDir = target
+	}
+	if !hasGitHEAD(gitDir) {
 		return ""
 	}
 	common, err := readGitPath(filepath.Join(gitDir, "commondir"), "")
@@ -314,21 +319,16 @@ func gitFileRoot(worktree, file string) string {
 		common = gitDir
 	case err != nil:
 		return ""
-	default:
+	case !directory:
 		worktree = common
 		if filepath.Base(common) == ".git" {
 			worktree = filepath.Dir(common)
 		}
 	}
-	if !hasGitObjectStore(common) {
+	if !isDir(filepath.Join(common, "objects")) || !isDir(filepath.Join(common, "refs")) {
 		return ""
 	}
 	return worktree
-}
-
-// Gitoxide requires both shared directories, even in a newly initialized repository.
-func hasGitObjectStore(common string) bool {
-	return isDir(filepath.Join(common, "objects")) && isDir(filepath.Join(common, "refs"))
 }
 
 // Gitoxide's path files preserve spaces and strip only the terminating CR/LF.
