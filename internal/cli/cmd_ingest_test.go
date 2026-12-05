@@ -841,6 +841,31 @@ func TestIngestCmd_HookChainDoesNotNestTheConsolidatedLock(t *testing.T) {
 	}
 }
 
+func TestBulkIngestReadsEachClaudeTranscriptWorkspace(t *testing.T) {
+	root := newCfgRoot(t)
+	const first = "11111111-0000-0000-0000-000000000001"
+	const second = "22222222-0000-0000-0000-000000000002"
+	writeLiveSession(t, root, "-workspace-harbor", first, "/workspace/harbor", "harbor transcript")
+	writeLiveSession(t, root, "-workspace-harbor", second, "/workspace/orchard", "orchard transcript")
+	if _, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "ingest", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	con, _, err := index.OpenConsolidated()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer con.Close()
+	for id, want := range map[string]string{first: "/workspace/harbor", second: "/workspace/orchard"} {
+		var project, cwd string
+		if err := con.QueryRow("SELECT project, cwd FROM sessions WHERE id=?", id).Scan(&project, &cwd); err != nil {
+			t.Fatal(err)
+		}
+		if cwd != want || project != filepath.Base(want) {
+			t.Fatalf("session %s stored project %q and directory %q, want %q and %q", id, project, cwd, filepath.Base(want), want)
+		}
+	}
+}
+
 func TestIngestCmd_ArchiveOnlyRefuses(t *testing.T) {
 	archivetest.Setup(t, "")
 	if _, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "--reindex", archivetest.ForeignBeacon); err != nil {
