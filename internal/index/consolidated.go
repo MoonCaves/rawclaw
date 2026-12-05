@@ -1659,7 +1659,7 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 		return IndexFreshness{Fresh: false, Reason: "iterate_file_index_failed"}, err
 	}
 
-	// Check top-level transcript directory entries in O(1) without recursive walk
+	// Check the project and direct children without a recursive walk.
 	if entries, err := os.ReadDir(cleanTDir); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
@@ -1672,6 +1672,11 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 				subDir := filepath.Join(cleanTDir, e.Name())
 				if subEntries, err := os.ReadDir(subDir); err == nil {
 					for _, se := range subEntries {
+						if se.IsDir() && se.Name() == "subagents" && (selectedSource == "" || selectedSource == sourceClaude) {
+							if hasUnindexedSubagent(cleanTDir, filepath.Join(subDir, se.Name()), allIndexedPaths) {
+								return IndexFreshness{Fresh: false, Reason: "unindexed_transcripts_exist"}, nil
+							}
+						}
 						if !se.IsDir() && strings.HasSuffix(se.Name(), ".jsonl") {
 							full := filepath.Clean(filepath.Join(subDir, se.Name()))
 							if !allIndexedPaths[full] {
@@ -1696,6 +1701,36 @@ func CheckProjectFreshness(con *sql.DB, projectLabel, tdir string, sourceTool ..
 	}
 
 	return IndexFreshness{Fresh: true}, nil
+}
+
+// The Claude SDK stores direct subagent transcripts below <session>/subagents/.
+func hasUnindexedSubagent(projectDir, subagentsDir string, indexed map[string]bool) bool {
+	entries, err := os.ReadDir(subagentsDir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jsonl") {
+			continue
+		}
+		path := filepath.Join(subagentsDir, entry.Name())
+		if indexed[path] {
+			continue
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			// Match ContainedJSONL's realpath boundary for symlinked transcripts.
+			root := strings.TrimRight(paths.Realpath(projectDir), string(os.PathSeparator))
+			if !strings.HasPrefix(paths.Realpath(path), root+string(os.PathSeparator)) {
+				continue
+			}
+			info, err := os.Stat(path)
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func checkPiContainerFreshness(tdir string, allIndexedPaths map[string]bool) bool {

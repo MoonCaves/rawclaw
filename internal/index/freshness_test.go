@@ -8,6 +8,7 @@ import (
 
 	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/store"
+	"github.com/MoonCaves/rawclaw/internal/store/storetest"
 )
 
 func TestCheckIndexFreshness_WatermarkAndCatalog(t *testing.T) {
@@ -737,4 +738,38 @@ func TestCheckProjectFreshness_CrossWorktree_DoesNotPolluteOrInvalidate(t *testi
 	if !fresh1After.Fresh {
 		t.Fatalf("Cross-worktree pollution bug: wt1 falsely marked stale due to wt2 deletion: %+v", fresh1After)
 	}
+}
+
+func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
+	con, _ := storetest.NewDB(t)
+	project := t.TempDir()
+	subagents := filepath.Join(project, "session", "subagents")
+	if err := os.MkdirAll(subagents, 0700); err != nil {
+		t.Fatal(err)
+	}
+	transcript := filepath.Join(subagents, "agent-1234abcd.jsonl")
+	if err := os.WriteFile(transcript, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(source, reason string) {
+		t.Helper()
+		f, err := CheckProjectFreshness(con, "project", project, source)
+		if err != nil || f.Fresh != (reason == "") || f.Reason != reason {
+			t.Fatalf("source %q: got %+v, %v; want reason %q", source, f, err, reason)
+		}
+	}
+	check("claude", "unindexed_transcripts_exist")
+	check("codex", "")
+	if err := os.Remove(transcript); err != nil {
+		t.Fatal(err)
+	}
+	external := filepath.Join(t.TempDir(), "foreign.jsonl")
+	if err := os.WriteFile(external, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, transcript); err != nil {
+		t.Fatal(err)
+	}
+	check("claude", "")
 }
