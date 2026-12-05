@@ -423,11 +423,14 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 	if k <= 0 {
 		return []VecHit{}
 	}
-	// store.SearchVectors fully drains + closes its scan before returning — the
-	// single-conn pool is free for the existence-check queries below (D3). Any
-	// error (missing table, read error, late cursor error) reads as "no
-	// vectors", never a partial set.
-	stored, err := store.SearchVectors(con, f)
+	// As in QMD searchVec, the embedding request has already finished. Resolve
+	// ranked vectors and source metadata from one read snapshot.
+	tx, err := con.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return []VecHit{}
+	}
+	defer func() { _ = tx.Rollback() }()
+	stored, err := store.SearchVectors(tx, f)
 	if err != nil || len(stored) == 0 {
 		return []VecHit{}
 	}
@@ -435,7 +438,7 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 	cand := knn(qvec, stored, k*3)
 	out := make([]VecHit, 0, min(k, len(cand)))
 	for _, c := range cand {
-		iso, parent, isSub, onlyCopy, ok := store.MessageMeta(con, c.msgID)
+		iso, parent, isSub, onlyCopy, ok := store.MessageMeta(tx.QueryRow, c.msgID)
 		if !ok { // churned / gone row
 			continue
 		}
@@ -453,6 +456,9 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 		if len(out) >= k {
 			break
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return []VecHit{}
 	}
 	return out
 }

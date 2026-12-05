@@ -252,14 +252,14 @@ func MessageUUID(con *sql.DB, msgID int) string {
 // is_subagent, and only_copy_since (the vector-candidate existence check). A
 // missing/churned row reads as ok=false; NULL fields read as their zero
 // values. [semantic.VecKNN]
-func MessageMeta(con *sql.DB, msgID int) (iso, parent string, isSubagent bool, onlyCopySince float64, ok bool) {
+func MessageMeta(queryRow func(string, ...any) *sql.Row, msgID int) (iso, parent string, isSubagent bool, onlyCopySince float64, ok bool) {
 	var (
 		isoN     sql.NullString
 		parentN  sql.NullString
 		isSub    int
 		onlyCopy sql.NullFloat64
 	)
-	err := con.QueryRow(
+	err := queryRow(
 		"SELECT m.ts_iso, s.parent_id, s.is_subagent, s.only_copy_since FROM messages m "+
 			"JOIN sessions s ON s.id=m.session_id WHERE m.id=?", msgID,
 	).Scan(&isoN, &parentN, &isSub, &onlyCopy)
