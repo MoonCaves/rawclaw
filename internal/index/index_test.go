@@ -1354,7 +1354,7 @@ func TestContainerUpdateRepairsSearchIndexes(t *testing.T) {
 			VALUES('delete',1,'retainedword');`); err != nil {
 		t.Fatal(err)
 	}
-	if err := updateContainers(con, nil, nil, "claude", ""); err != nil {
+	if err := ensureContainerSchema(con, "claude"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := con.Exec("INSERT INTO messages(session_id,content) VALUES('s','replacementword')"); err != nil {

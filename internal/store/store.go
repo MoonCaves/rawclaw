@@ -16,6 +16,8 @@ import (
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (FTS5 + bm25 + snippet)
 )
 
+const metaSchema = `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);`
+
 // SchemaVersion gates a full rebuild on mismatch. It is deliberately NOT bumped
 // for the durable-retention columns (origin_machine/source_tool/source_path/
 // only_copy_since) nor for the scope columns (project/cwd): a bump forces
@@ -60,8 +62,7 @@ CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(session_id);
 CREATE INDEX IF NOT EXISTS idx_msg_session_uuid ON messages(session_id, uuid);
 CREATE TABLE IF NOT EXISTS file_index (path TEXT PRIMARY KEY, mtime REAL, size INTEGER, fp TEXT, session_id TEXT);
 CREATE INDEX IF NOT EXISTS idx_file_index_session ON file_index(session_id);
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
-`
+` + metaSchema
 
 // FTSSQL creates the Porter word index and any missing sync triggers.
 const FTSSQL = `
@@ -329,8 +330,14 @@ func Rebuild(con *sql.DB) error {
 		return fmt.Errorf("begin schema rebuild: %w", err)
 	}
 	defer func() { _, _ = conn.ExecContext(ctx, "ROLLBACK") }()
-	var version string
-	if err := conn.QueryRowContext(ctx, "SELECT value FROM meta WHERE key='schema_version' AND value=?", strconv.Itoa(SchemaVersion)).Scan(&version); err == nil {
+	if _, err := conn.ExecContext(ctx, metaSchema); err != nil {
+		return fmt.Errorf("ensure schema version table: %w", err)
+	}
+	var applied bool
+	if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM meta WHERE key='schema_version' AND value=?)", strconv.Itoa(SchemaVersion)).Scan(&applied); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if applied {
 		return nil
 	}
 	if _, err := conn.ExecContext(ctx, dropSQL); err != nil {

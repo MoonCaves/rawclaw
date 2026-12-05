@@ -297,7 +297,7 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 	}
 	defer con.Close()
 
-	if err := EnsureSchema(con, sourceID); err != nil {
+	if err := ensureContainerSchema(con, sourceID); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
@@ -328,10 +328,6 @@ func ensureIndexedContainers(dbp string, reindex bool, cs []source.Container, ms
 // left untouched (existing rows + watermark preserved), never partially
 // written.
 func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sourceID, origin string) error {
-	if err := runOnce(con, "container_fts_repair_done", repairContainerFTS); err != nil {
-		return err
-	}
-
 	onDisk := make(map[string]struct{}, len(cs))
 	for _, c := range cs {
 		onDisk[realpath(c.Path)] = struct{}{}
@@ -405,15 +401,26 @@ func updateContainers(con *sql.DB, cs []source.Container, msgs MessagesFunc, sou
 	return nil
 }
 
+// ensureContainerSchema runs the one-time FTS repair on container caches.
+func ensureContainerSchema(con *sql.DB, sourceID string) error {
+	if err := EnsureSchema(con, sourceID); err != nil {
+		return err
+	}
+	return runOnce(con, "container_fts_repair_done", repairContainerFTS)
+}
+
 // repairContainerFTS restores search triggers and reconciles each full-text
 // index with the messages retained after older competing schema rebuilds.
 func repairContainerFTS(con *sql.DB) error {
+	if _, err := con.Exec(store.FTSSQL); err != nil {
+		return fmt.Errorf("restore word-index triggers: %w", err)
+	}
 	tx, err := con.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(store.FTSSQL + `
+	if _, err := tx.Exec(`
 		DELETE FROM messages_fts WHERE rowid NOT IN (SELECT id FROM messages);
 		DELETE FROM messages_fts_trigram WHERE rowid NOT IN (SELECT id FROM messages);
 		INSERT INTO messages_fts(rowid,content) SELECT id,content FROM messages
@@ -423,14 +430,17 @@ func repairContainerFTS(con *sql.DB) error {
 	`); err != nil {
 		return fmt.Errorf("repair container search indexes: %w", err)
 	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
 	// The external-content table reads its displayed rows from messages. Its
 	// rank=1 integrity check also compares the stored search terms.
-	if _, err := tx.Exec("INSERT INTO messages_fts_exact(messages_fts_exact,rank) VALUES('integrity-check',1)"); err != nil {
-		if _, err := tx.Exec("INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
+	if _, err := con.Exec("INSERT INTO messages_fts_exact(messages_fts_exact,rank) VALUES('integrity-check',1)"); err != nil {
+		if _, err := con.Exec("INSERT INTO messages_fts_exact(messages_fts_exact) VALUES('rebuild')"); err != nil {
 			return fmt.Errorf("repair exact-token index: %w", err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 type reindexContainerParams struct {
