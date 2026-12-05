@@ -6,6 +6,21 @@ Source: created here as a catalog of verified upstream material; the linked immu
 
 The shell-hook tests create a private named pipe with the POSIX utility and mode `0600`, using the same fixture operation as the donor. They compare the observed mode before and after the hook. [Upstream implementation](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/internal/providers/machine0/backend_test.go#L997-L1000) · [MIT license](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/LICENSE)
 
+## Native filesystem directory completion (2026-11-18)
+
+Source: `sigstore/cosign` at immutable revision `0743bfcff5f81ec49ffcea2f61b98938f6ba70ec` supplies the proposed application call unit; `spf13/cobra` at `88b30ab89da2d0d0abb153818746c5a2d30eccec` (v1.10.2) owns the native mechanism.
+
+- Actual local-directory caller: [`sigstore/cosign`, `cmd/cosign/cli/options/load.go` lines 33–35](https://github.com/sigstore/cosign/blob/0743bfcff5f81ec49ffcea2f61b98938f6ba70ec/cmd/cosign/cli/options/load.go#L33-L35) declares a local string `dir` flag and executes `_ = cmd.MarkFlagDirname("dir")`, explicitly ignoring the annotation error.
+- Copied unit: only that `MarkFlagDirname` call, adapting receiver `cmd` to `root`. RawClaw retains its existing flag declaration, default, help and option storage. Cosign's adjacent `MarkFlagRequired("dir")` is an independent annotation and is not adopted; RawClaw's `--dir` remains optional. Neither the whole `AddFlags` method nor Cosign's required-directory product behavior is copied.
+- Caller license: [Cosign Apache-2.0, `LICENSE`](https://github.com/sigstore/cosign/blob/0743bfcff5f81ec49ffcea2f61b98938f6ba70ec/LICENSE), Copyright 2021 The Sigstore Authors in the caller header. Full caller and license bytes were independently fetched before the proposed adoption.
+- Native API: [Cobra `shell_completions.go` lines 81–98](https://github.com/spf13/cobra/blob/88b30ab89da2d0d0abb153818746c5a2d30eccec/shell_completions.go#L81-L98), `MarkFlagDirname` attaches the directory annotation to an existing flag.
+- Directive contract: [Cobra `completions.go` lines 75–80](https://github.com/spf13/cobra/blob/88b30ab89da2d0d0abb153818746c5a2d30eccec/completions.go#L75-L80) and [lines 416–423](https://github.com/spf13/cobra/blob/88b30ab89da2d0d0abb153818746c5a2d30eccec/completions.go#L416-L423) map the annotation to `ShellCompDirectiveFilterDirs`.
+- Mechanism license: [Cobra Apache-2.0, `LICENSE.txt`](https://github.com/spf13/cobra/blob/88b30ab89da2d0d0abb153818746c5a2d30eccec/LICENSE.txt). Complete source and license bytes were fetched before implementation.
+
+This record precedes the proposed code correction and is not publication or gate approval. The earlier mechanism-only and separately composed `CheckErr` candidates remain rejected; their gate records are preserved. The selected Cosign call ignores the result and does not source `CheckErr`, a general ignored-error policy, or equivalence to Cobra's test helper `assertNoErr`.
+
+The bounded adoption targets RawClaw's existing root/shared `--dir` flag, also used by `search` and its `find`/`grep` aliases. Cobra delegates directory discovery to shell filesystem completion. No session-ID or known-project catalog enumeration is added, and unrelated subcommands are outside this change.
+
 ## OpenCode registered full-ID lookup equality (2026-11-18)
 
 Source: `MoonCaves/rawclaw` at immutable revision `e0420b85a30f2b4f562d72e531bcab64f23b6aa9`, [MIT](https://github.com/MoonCaves/rawclaw/blob/e0420b85a30f2b4f562d72e531bcab64f23b6aa9/LICENSE).
@@ -15,6 +30,17 @@ Source: `MoonCaves/rawclaw` at immutable revision `e0420b85a30f2b4f562d72e531bca
 - Retained tests: the same-codebase donor [`TestHermesAdapter_Lookup`, lines 101–114](https://github.com/MoonCaves/rawclaw/blob/e0420b85a30f2b4f562d72e531bcab64f23b6aa9/internal/source/hermes/hermes_test.go#L101-L114) and destination [`TestLookup`, lines 208–222](https://github.com/MoonCaves/rawclaw/blob/e0420b85a30f2b4f562d72e531bcab64f23b6aa9/internal/source/opencode/opencode_test.go#L208-L222) already exist and remain unchanged. Keeping these existing donor tests waives no source-test requirement; neither test pins prefix rejection.
 
 The adoption replaces only the two approximate predicates in OpenCode's registered lookup with the donor's equality unit, adapting existing table/column/scan bindings. OpenCode's existing singular-to-plural fallback on query/scan error and its metadata projection remain unchanged; they are not attributed to Hermes. Removing a singular prefix hit can expose that existing fallback. The CLI's UUID-shaped admission remains unchanged, so this does not add native `ses_*` CLI lookup support. Complete source and license bytes were independently fetched before the prospective source ACK and edits. This source record is not gate approval or a claim of persistent prefix-regression coverage.
+
+## OpenCode proper-prefix lookup rejection test (2026-11-21)
+
+Two tests in `keon/algorithms` each insert the single key `apple`. One finds `apple`. The other rejects its proper prefix `app`. [Upstream tests, lines 91–100](https://github.com/keon/algorithms/blob/9d9d822875f938d921032f220f7721ce653e0e20/tests/test_data_structures.py#L91-L100) · [MIT license, copyright 2017 Keon](https://github.com/keon/algorithms/blob/9d9d822875f938d921032f220f7721ce653e0e20/LICENSE)
+
+RawClaw's OpenCode fixture contains `ses_root1` and `ses_sub1`. The additional assertion in `TestLookup` rejects `ses_root` alongside the existing exact-hit and unrelated-miss checks. [SQLite fixture, lines 80–92](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/opencode/opencode_test.go#L80-L92) · [Existing test, lines 208–222](https://github.com/MoonCaves/rawclaw/blob/2e391b6af9901fb2e260a7552f05b68621437719/internal/source/opencode/opencode_test.go#L208-L222)
+
+| Pinned upstream file | SHA-256 |
+| --- | --- |
+| `tests/test_data_structures.py` | `293d525ad809f393c1440a290a5fd4e95a8d3a1475032230d608b3f89bd15e4a` |
+| `LICENSE` | `f676cbf8e504df7f12c9628ab17dddf686671d785f2a9f403098f29fadde4a96` |
 
 ## Expand the user data home before relative data paths (2026-11-12)
 
