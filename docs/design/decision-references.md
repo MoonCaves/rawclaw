@@ -658,6 +658,10 @@ Sherlog uses separate selectors for all transcripts under an explicit source roo
 
 The source uses go-critic’s documented equivalent `else if` form for the transcript refresh fallback. [go-critic checker (MIT)](https://github.com/go-critic/go-critic/blob/090deb13e631b9e557b40c7af3c81005fc8df459/checkers/elseif_checker.go#L22-L32)
 
+The Claude Agent SDK dispatches a requested directory to its directory-specific session reader. MothX reads the selected session directory, resolves its stored working directories and supplies them to one ranked query. Claude Sessions Search filters individual transcripts by their recorded working directories and labels each result from that session's metadata. [SDK directory dispatch (MIT)](https://github.com/anthropics/claude-agent-sdk-python/blob/6a1d71ee3c28fb5d01bd4a8fe5e6fdcf41ba4981/src/claude_agent_sdk/_internal/sessions.py#L722-L738) · [MothX directory search (MIT)](https://github.com/oschina/mothx/blob/b6be58fee81dfa705b1a7074736abe33d2f8630b/internal/session/session.go#L432-L461) · [Claude Sessions Search filter and result labels (MIT)](https://github.com/gojira/claude-sessions-search/blob/b0701d72d581a066752c2c95d20e8c17ced39885/src/claude_sessions_search/cli.py#L217-L253)
+
+AI Toolkit's session reader uses the supplied physical project directory directly when present and otherwise resolves it from the caller's working directory. [Explicit transcript folder selection (Apache-2.0)](https://github.com/softspark/ai-toolkit/blob/bde3f7421192ae216b9a315b3a703de811df1585/scripts/session_token_stats.py#L257-L266)
+
 ## Scoped browse within a read snapshot (#212)
 
 DocSetQuery checks a candidate's resolved path when it is present and keeps an entry identified by ID when its path is absent. RawClaw uses its existing path predicate for recorded directories. [DocSetQuery candidate traversal (MIT)](https://github.com/PaulSolt/DocSetQuery/blob/ba68aabe2c84e907789d4c0043f97568ec8cdcfd/tools/docset_query.py#L353-L368)
@@ -669,6 +673,10 @@ rqlite v8.36.2 uses a connection for ordinary queries and selects a transaction 
 ## Refreshing a saved workspace when transcript bytes match
 
 RawClaw can learn a different working directory for a transcript with the same path, size and content fingerprint. Open CoDesign compares the recorded cwd and file stamp before reusing a cached session. Orca similarly compares the old and new cwd when enriching saved session metadata. RawClaw includes the cwd in its existing vault reuse check. [Open CoDesign session cache (MIT)](https://github.com/OpenCoworkAI/open-codesign/blob/c9b36cc975933a8b4dabdaf8d7c1eca09018797f/apps/desktop/src/main/session-file-cache.ts#L143-L161) · [Orca saved-session comparison (MIT)](https://github.com/stablyai/orca/blob/6b1feccfbbeec09750fa6cfd612c0846c1c8db30/src/main/ai-vault/parse-cache/session-scanner-sidecar-enrichment.ts#L24-L51)
+
+## Keeping the saved project label on a transcript rebuild
+
+RawClaw writes the project label and working directory as separate fields in its transcript sidecar. A saved session with only the label came back with a NULL project when its cached database was rebuilt. AgentsView's recall importer restores the project's saved value independently of the cwd, and Claude Stats keeps the supplied project if the transcript has no recorded cwd. The rebuilt RawClaw row uses the saved label as the existing scope resolver's fallback. [RawClaw vault metadata](https://github.com/MoonCaves/rawclaw/blob/f9a46704d5c5f830799c173d7b5c6bd197130c3a/internal/index/index.go#L725-L743) · [AgentsView import (MIT)](https://github.com/kenn-io/agentsview/blob/e567ba91eb75c03f7e543ee76325ce0086dfed98/internal/db/recall_import.go#L703-L725) · [Claude Stats project fallback (MIT)](https://github.com/de-otio/claude-stats/blob/898f1a3107aae7c105833fd247804f5c117a3965/packages/core/src/parser/session.ts#L802-L810) · [ClaudeSessionEditor prefers the recorded cwd over the directory label (MIT)](https://github.com/notune/ClaudeSessionEditor/blob/bf2457180b10e33eb756021b75af529687c71f33/session.go#L57-L62)
 
 ## Working directory lookup in long JSONL records
 

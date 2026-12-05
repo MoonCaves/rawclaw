@@ -387,6 +387,9 @@ func TestRebuiltStoreSurvivesTheNextLivePass(t *testing.T) {
 	}
 	t.Cleanup(func() { rcon.Close() })
 
+	if got := scalar(t, rcon, "SELECT project FROM sessions WHERE id='purged'"); got != filepath.Base(proj) {
+		t.Errorf("restored project = %q, want %q", got, filepath.Base(proj))
+	}
 	// A normal indexing pass over the still-live project dir.
 	if err := UpdateIndex(rcon, proj); err != nil {
 		t.Fatalf("UpdateIndex on the rebuilt store: %v", err)
