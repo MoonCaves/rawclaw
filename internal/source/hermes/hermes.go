@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,22 +125,37 @@ func SessionsRoots() []string {
 	return roots
 }
 
-// Discover enumerates all Hermes sessions from state.db.
+// Discover enumerates all Hermes sessions from readable databases.
 func (a *Adapter) Discover() ([]source.Container, error) {
+	containers, _ := a.DiscoverCatalog()
+	return containers, nil
+}
+
+// DiscoverCatalog enumerates available sessions and the paths it could not read.
+func (a *Adapter) DiscoverCatalog() ([]source.Container, []*fs.PathError) {
 	var out []source.Container
 	seen := make(map[string]bool)
+	var errs []*fs.PathError
+	seenDB := make(map[string]bool)
 
 	for _, root := range a.roots {
 		if root == "" {
 			continue
 		}
 		dbPath := filepath.Join(root, "state.db")
-		if st, err := os.Stat(dbPath); err != nil || st.IsDir() {
+		// Lifted from MoonCaves/rawclaw internal/source/goose/goose.go L187-L198.
+		if seenDB[dbPath] {
 			continue
 		}
+		seenDB[dbPath] = true
 		containers, err := a.discoverDatabase(dbPath)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
+		}
+		// Lifted from mlorentedev/dotfiles cli/internal/fsread/fsread.go L19-L43
+		// and peasant-labs/peasant internal/harnesslayout/kiro_cli.go L105-L124.
+		if err != nil {
+			errs = append(errs, &fs.PathError{Op: "discover", Path: dbPath, Err: err})
 		}
 		for _, c := range containers {
 			if !seen[c.ID] {
@@ -147,10 +164,19 @@ func (a *Adapter) Discover() ([]source.Container, error) {
 			}
 		}
 	}
-	return out, nil
+	return out, errs
 }
 
 func (a *Adapter) discoverDatabase(dbPath string) ([]source.Container, error) {
+	// Lifted from 0merUfuk/skuggsja internal/provider/hermes/hermes.go L35-L56.
+	// rawclaw: os.Stat follows a symlink to a regular state database.
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("Hermes database is not a regular file")
+	}
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(1000)", dbPath))
 	if err != nil {
 		return nil, err
@@ -164,11 +190,16 @@ func (a *Adapter) discoverDatabase(dbPath string) ([]source.Container, error) {
 	defer rows.Close()
 
 	var out []source.Container
+	// Lifted from golang/go src/go/parser/interface.go L173-L190.
+	var first error
 	for rows.Next() {
 		// Lifted from golang/go src/database/sql/sql.go L194-L207 and MoonCaves/rawclaw internal/source/hermes/hermes.go L167-L177
 		var id string
 		var cwd, parentSessionID sql.NullString
 		if err := rows.Scan(&id, &cwd, &parentSessionID); err != nil {
+			if first == nil {
+				first = err
+			}
 			continue
 		}
 		out = append(out, source.Container{
@@ -180,7 +211,7 @@ func (a *Adapter) discoverDatabase(dbPath string) ([]source.Container, error) {
 			ResumeArgv: []string{"hermes", "resume", id},
 		})
 	}
-	return out, rows.Err()
+	return out, errors.Join(first, rows.Err())
 }
 
 // Messages extracts all normalized messages for a session.
