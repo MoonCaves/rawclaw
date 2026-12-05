@@ -18,19 +18,18 @@ import (
 // Lifted from google/pprof internal/report/source.go L963-L989.
 type CatalogFailures map[string]error
 
-func (failed CatalogFailures) discover(adapter source.Source) ([]source.Container, error) {
-	if failed == nil {
-		return adapter.Discover()
-	}
+func (failed CatalogFailures) discover(adapter source.Source) (source.Discovery, error) {
 	if detailed, ok := adapter.(source.CatalogDiscoverer); ok {
 		containers, problems := detailed.DiscoverCatalog()
-		for _, problem := range problems {
-			failed[problem.Path] = problem
+		if failed != nil {
+			for _, problem := range problems {
+				failed[problem.Path] = problem
+			}
 		}
-		// Lifted from thanos-io/thanos pkg/store/proxy.go L476-L496: keep the readable results after recording a store failure.
-		return containers, nil
+		return source.Discovery{Containers: containers, Complete: len(problems) == 0}, nil
 	}
-	return adapter.Discover()
+	containers, err := adapter.Discover()
+	return source.Discovery{Containers: containers, Complete: err == nil}, err
 }
 
 // containerScopes discovers sessions from a ContainerAdapter, groups them by
@@ -48,13 +47,13 @@ func (failed CatalogFailures) containerScopes(sourceID string, adapter source.So
 	if len(pathPreds) > 0 {
 		pathPred = pathPreds[0]
 	}
-	containers, err := failed.discover(adapter)
+	scan, err := failed.discover(adapter)
 	if err != nil {
 		slog.Warn("scopes: "+sourceID+" discover failed", "err", err)
 	}
 
 	byCWD := map[string][]source.Container{}
-	for _, c := range containers {
+	for _, c := range scan.Containers {
 		byCWD[c.CWD] = append(byCWD[c.CWD], c)
 	}
 	cwds := make([]string, 0, len(byCWD))
@@ -74,7 +73,8 @@ func (failed CatalogFailures) containerScopes(sourceID string, adapter source.So
 		if pathPred != nil && !pathPred(cwd) {
 			continue
 		}
-		_, istatus, ierr := index.EnsureIndexedContainers(dbp, reindex, byCWD[cwd], adapter.Messages, sourceID, "")
+		project := source.Discovery{Containers: byCWD[cwd], Complete: scan.Complete}
+		_, istatus, ierr := index.EnsureDiscoveredContainers(dbp, reindex, project, adapter.Messages, sourceID, "")
 		if ierr != nil {
 			slog.Warn("scopes: "+sourceID+" index failed", "cwd", cwd, "err", ierr)
 		}
@@ -86,7 +86,7 @@ func (failed CatalogFailures) containerScopes(sourceID string, adapter source.So
 			Stale:   istatus == index.IndexStale || ierr != nil,
 		})
 	}
-	out = append(out, orphanContainerScopes(sourceID, liveDBs)...)
+	out = append(out, cachedContainerScopes(sourceID, liveDBs, scan.Complete)...)
 	return out
 }
 
@@ -102,19 +102,19 @@ func refreshContainerCWD(sourceID string, adapter source.Source, cwd string) {
 
 // RefreshCWD records catalog failures while refreshing this project.
 func (failed CatalogFailures) RefreshCWD(sourceID string, adapter source.Source, cwd string) {
-	var containers []source.Container
+	scan := source.Discovery{Complete: true}
 	var err error
 	if cd, ok := adapter.(source.CWDDiscoverer); ok {
-		containers, err = cd.DiscoverCWD(cwd)
+		scan.Containers, err = cd.DiscoverCWD(cwd)
 	} else {
-		containers, err = failed.discover(adapter)
+		scan, err = failed.discover(adapter)
 	}
-	if err != nil || len(containers) == 0 {
+	if err != nil || len(scan.Containers) == 0 {
 		return
 	}
 	cleanCWD := filepath.Clean(cwd)
 	var matched []source.Container
-	for _, c := range containers {
+	for _, c := range scan.Containers {
 		if c.CWD == cwd || (cwd != "" && filepath.Clean(c.CWD) == cleanCWD) {
 			matched = append(matched, c)
 		}
@@ -123,7 +123,8 @@ func (failed CatalogFailures) RefreshCWD(sourceID string, adapter source.Source,
 		return
 	}
 	dbp := containerDBPath(sourceID, cwd)
-	if _, _, ierr := index.EnsureIndexedContainers(dbp, false, matched, adapter.Messages, sourceID, ""); ierr != nil {
+	project := source.Discovery{Containers: matched, Complete: scan.Complete}
+	if _, _, ierr := index.EnsureDiscoveredContainers(dbp, false, project, adapter.Messages, sourceID, ""); ierr != nil {
 		slog.Debug("scopes: "+sourceID+" current-cwd refresh failed", "cwd", cwd, "err", ierr)
 	}
 }
@@ -131,6 +132,10 @@ func (failed CatalogFailures) RefreshCWD(sourceID string, adapter source.Source,
 // orphanContainerScopes discovers index dbs in the cache dir for a given container
 // source whose live cwd group has vanished and surfaces each as an eager read-only scope.
 func orphanContainerScopes(sourceID string, liveDBs map[string]struct{}) []view.Scope {
+	return cachedContainerScopes(sourceID, liveDBs, true)
+}
+
+func cachedContainerScopes(sourceID string, liveDBs map[string]struct{}, complete bool) []view.Scope {
 	entries, _ := filepath.Glob(filepath.Join(store.CacheDir(), sourceID+"-*.db"))
 
 	var out []view.Scope
@@ -138,7 +143,7 @@ func orphanContainerScopes(sourceID string, liveDBs map[string]struct{}) []view.
 		if _, covered := liveDBs[dbp]; covered {
 			continue
 		}
-		n, err := index.EnsureOrphanReconciled(dbp)
+		n, err := index.EnsureCachedReconciled(dbp, complete)
 		if err != nil {
 			slog.Warn("scopes: "+sourceID+" orphan reconcile failed", "db", dbp, "err", err)
 			continue

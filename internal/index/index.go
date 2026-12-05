@@ -949,7 +949,7 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 	// the owner's delete propagated through the archive (E5), so the replica
 	// rows die rather than resurrect the session in search.
 	now := nowEpoch()
-	res, err := retention.ReconcileRetention(con, onDisk, tombstoned, now, retention.RetentionMirror(), origin != "")
+	res, err := retention.ReconcileRetention(con, onDisk, tombstoned, now, retention.RetentionMirror(), origin != "", true)
 	if err != nil {
 		return err
 	}
@@ -970,7 +970,11 @@ func nowEpoch() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 // read). Returns the surviving top-level session count so the caller can drop a
 // db that reads as fully deleted. A busy/locked db is a soft no-op that degrades
 // to the current read count rather than erroring the whole discovery pass.
-func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
+func ReconcileOrphanDB(dbp string) (int, error) {
+	return reconcileOrphanDB(dbp, true)
+}
+
+func reconcileOrphanDB(dbp string, complete bool) (nSessions int, err error) {
 	con, openErr := store.ConnectRW(dbp)
 	if openErr != nil {
 		return store.CountTopLevelSessions(dbp), nil // can't write — fall back to a read count
@@ -996,7 +1000,7 @@ func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
 	// is stamped only_copy_since (or pruned if tombstoned). replica=false: an
 	// empty scan under replica semantics would wipe the db wholesale.
 	now := nowEpoch()
-	res, rerr := retention.ReconcileRetention(con, map[string]struct{}{}, tombstoned, now, false, false)
+	res, rerr := retention.ReconcileRetention(con, map[string]struct{}{}, tombstoned, now, false, false, complete)
 	if rerr != nil {
 		if isBusy(rerr) {
 			return store.CountTopLevelSessions(dbp), nil
@@ -1018,26 +1022,32 @@ func ReconcileOrphanDB(dbp string) (nSessions int, err error) {
 // a read-only probe first decides whether a reconcile would change anything —
 // a tombstoned session still present, an own-source row not yet stamped
 // only_copy_since, or (mirror mode) an own-source row awaiting the prune. Only
-// pending work opens the db read-write (ReconcileOrphanDB); the common case —
+// pending work opens the db read-write (reconcileOrphanDB); the common case —
 // re-discovering an already-reconciled archive on every search — is a pure
 // read that never touches the file. A probe failure (e.g. a pre-durability
 // schema without the provenance columns) falls through to the read-write
 // reconcile, whose EnsureSchema migrates it.
 func EnsureOrphanReconciled(dbp string) (int, error) {
+	return EnsureCachedReconciled(dbp, true)
+}
+
+// EnsureCachedReconciled checks retained rows using the discovery result that
+// left this database outside the observed project list.
+func EnsureCachedReconciled(dbp string, complete bool) (int, error) {
 	tombstoned, terr := lifecycle.LoadTombstones("")
 	if terr != nil {
 		tombstoned = map[string]struct{}{} // best-effort: never block discovery
 	}
-	pending, n, err := orphanWorkPending(dbp, tombstoned)
+	pending, n, err := orphanWorkPending(dbp, tombstoned, complete)
 	if err != nil || pending {
-		return ReconcileOrphanDB(dbp)
+		return reconcileOrphanDB(dbp, complete)
 	}
 	return n, nil
 }
 
 // orphanWorkPending answers, from a read-only connection, whether a reconcile
 // pass would change this db, plus the current surviving top-level count.
-func orphanWorkPending(dbp string, tombstoned map[string]struct{}) (pending bool, n int, err error) {
+func orphanWorkPending(dbp string, tombstoned map[string]struct{}, complete bool) (pending bool, n int, err error) {
 	con, err := store.ConnectRO(dbp)
 	if err != nil {
 		return false, 0, err
@@ -1064,7 +1074,7 @@ func orphanWorkPending(dbp string, tombstoned map[string]struct{}) (pending bool
 		// replica=false (matching ReconcileOrphanDB: retained rows die only
 		// by tombstone). Any predicted action is pending work.
 		own := !origin.Valid || origin.String == mid
-		if retention.DecideRetention(false, isMember(tombstoned, id), own, onlyCopy.Valid, false, false) != retention.ActNone {
+		if retention.DecideRetention(false, isMember(tombstoned, id), own, onlyCopy.Valid, false, false, complete) != retention.ActNone {
 			return true, n, nil
 		}
 	}
