@@ -744,11 +744,11 @@ func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
 	con, _ := openTestDB(t)
 	project := realpath(t.TempDir())
 	subagents := filepath.Join(project, "session", "subagents")
-	if err := os.MkdirAll(subagents, 0700); err != nil {
+	if err := os.MkdirAll(subagents, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	transcript := filepath.Join(subagents, "agent-1234abcd.jsonl")
-	if err := os.WriteFile(transcript, nil, 0600); err != nil {
+	if err := os.WriteFile(transcript, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -765,7 +765,7 @@ func TestCheckProjectFreshness_NewSubagentTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	external := filepath.Join(t.TempDir(), "foreign.jsonl")
-	if err := os.WriteFile(external, nil, 0600); err != nil {
+	if err := os.WriteFile(external, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(external, transcript); err != nil {
