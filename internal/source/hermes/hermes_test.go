@@ -2,6 +2,7 @@ package hermes
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -110,5 +111,39 @@ func TestHermesAdapter_Lookup(t *testing.T) {
 	}
 	if len(containers) != 1 || containers[0].ID != "sess-001" || containers[0].CWD != "" {
 		t.Fatalf("unexpected lookup result: %+v", containers)
+	}
+}
+
+func TestDiscoverCatalogRetainsHealthyRowsAndReportsFailedDatabases(t *testing.T) {
+	missing, malformed, partial, directory := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	badDB := filepath.Join(malformed, "state.db")
+	if err := os.WriteFile(badDB, []byte("damaged catalog"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	partDB := filepath.Join(partial, "state.db")
+	createTestDB(t, partDB)
+	db, err := sql.Open("sqlite", partDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("INSERT INTO sessions(id,source,started_at) VALUES(NULL,'cli',0),(NULL,'cli',1)"); err != nil {
+		t.Fatal(err)
+	}
+	dirDB := filepath.Join(directory, "state.db")
+	if err := os.Mkdir(dirDB, 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := NewRoots(missing, malformed, partial, directory, malformed)
+	sessions, failed := a.DiscoverCatalog()
+	if len(sessions) != 2 || sessions[0].ID != "sess-001" || sessions[1].ID != "sess-sub-001" {
+		t.Fatalf("healthy sessions: %v", sessions)
+	}
+	if len(failed) != 3 || failed[0].Path != badDB || failed[1].Path != partDB || failed[2].Path != dirDB {
+		t.Fatalf("failed catalogs: %v", failed)
+	}
+	found, err := a.Discover()
+	if err != nil || len(found) != 2 {
+		t.Fatalf("best-effort discovery: %v, %v", found, err)
 	}
 }
