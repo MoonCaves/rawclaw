@@ -2,6 +2,10 @@
 
 Source: created here as a catalog of verified upstream material; the linked immutable files own the patterns.
 
+## POSIX FIFO fixtures for shell-hook tests
+
+The shell-hook tests create a private named pipe with the POSIX utility and mode `0600`, using the same fixture operation as the donor. They compare the observed mode before and after the hook. [Upstream implementation](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/internal/providers/machine0/backend_test.go#L997-L1000) · [MIT license](https://github.com/openclaw/crabbox/blob/e9c4d594f537c71abee372d05c50c8f4259cb03d/LICENSE)
+
 ## Native filesystem directory completion (2026-11-18)
 
 Source: `sigstore/cosign` at immutable revision `0743bfcff5f81ec49ffcea2f61b98938f6ba70ec` supplies the proposed application call unit; `spf13/cobra` at `88b30ab89da2d0d0abb153818746c5a2d30eccec` (v1.10.2) owns the native mechanism.
