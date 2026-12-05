@@ -121,7 +121,7 @@ func runBrowse(ctx context.Context, w io.Writer, o *Options) error {
 				indexStale = true
 				staleNote = staleIngestNote()
 			}
-			if res, err := view.BrowseScoped(con, o.Limit, o.Since, o.Before, o.Source, []string{paths.ProjectLabel(td)}); err == nil && len(res) > 0 {
+			if res, err := view.BrowseScoped(con, o.Limit, o.Since, o.Before, o.Source, []string{paths.ProjectLabel(td)}, nil); err == nil && len(res) > 0 {
 				rows = make([]view.BrowseRow, 0, len(res))
 				for _, r := range res {
 					rows = append(rows, r.BrowseRow)
@@ -197,7 +197,11 @@ func runBrowseScoped(w io.Writer, o *Options, universe []view.Scope) error {
 					}
 				}
 			}
-			if res, err := view.BrowseScoped(con, o.Limit, o.Since, o.Before, o.Source, projects); err == nil {
+			var matchPath func(string) bool
+			if o.IncludePath != "" || o.ExcludePath != "" {
+				matchPath = query.PathPredicate(o.IncludePath, o.ExcludePath)
+			}
+			if res, err := view.BrowseScoped(con, o.Limit, o.Since, o.Before, o.Source, projects, matchPath); err == nil {
 				rows = res
 				usedConsolidated = true
 			}

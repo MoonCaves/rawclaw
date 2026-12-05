@@ -1,9 +1,12 @@
 package store_test
 
 import (
+	"slices"
+
 	"testing"
 	"time"
 
+	"github.com/MoonCaves/rawclaw/internal/query"
 	"github.com/MoonCaves/rawclaw/internal/store"
 	"github.com/MoonCaves/rawclaw/internal/store/storetest"
 )
@@ -93,7 +96,7 @@ func TestBrowseScopedSessions(t *testing.T) {
 	})
 
 	// All sessions (top-level only), newest first.
-	rows, err := store.BrowseScopedSessions(con, "", "", "", nil, 10)
+	rows, err := store.BrowseScopedSessions(con, "", "", "", nil, 10, nil)
 	if err != nil {
 		t.Fatalf("BrowseScopedSessions all: %v", err)
 	}
@@ -108,7 +111,7 @@ func TestBrowseScopedSessions(t *testing.T) {
 	}
 
 	// Filter by project.
-	rows, err = store.BrowseScopedSessions(con, "", "", "", []string{"proj-2"}, 10)
+	rows, err = store.BrowseScopedSessions(con, "", "", "", []string{"proj-2"}, 10, nil)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("BrowseScopedSessions proj-2 = %d rows (%v), want 2", len(rows), err)
 	}
@@ -117,7 +120,7 @@ func TestBrowseScopedSessions(t *testing.T) {
 	}
 
 	// Filter by source_tool.
-	rows, err = store.BrowseScopedSessions(con, "", "", "codex", nil, 10)
+	rows, err = store.BrowseScopedSessions(con, "", "", "codex", nil, 10, nil)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("BrowseScopedSessions source codex = %d rows (%v), want 2", len(rows), err)
 	}
@@ -126,13 +129,13 @@ func TestBrowseScopedSessions(t *testing.T) {
 	}
 
 	// Filter by both project and source_tool.
-	rows, err = store.BrowseScopedSessions(con, "", "", "claude", []string{"proj-1"}, 10)
+	rows, err = store.BrowseScopedSessions(con, "", "", "claude", []string{"proj-1"}, 10, nil)
 	if err != nil || len(rows) != 1 || rows[0].SessionID != "p1-claude" {
 		t.Fatalf("BrowseScopedSessions proj-1 claude = %+v (%v), want [p1-claude]", rows, err)
 	}
 
 	// Filter with limit.
-	rows, err = store.BrowseScopedSessions(con, "", "", "", nil, 2)
+	rows, err = store.BrowseScopedSessions(con, "", "", "", nil, 2, nil)
 	if err != nil || len(rows) != 2 || rows[0].SessionID != "p1-claude" || rows[1].SessionID != "p1-codex" {
 		t.Fatalf("BrowseScopedSessions limit 2 = %+v (%v), want [p1-claude p1-codex]", rows, err)
 	}
@@ -151,7 +154,7 @@ func TestBrowseScopedSessions_NullProjectAppearsUnderFilter(t *testing.T) {
 	})
 
 	// When filtering by project "proj-1", the NULL-project session must still appear (over-inclusive).
-	rows, err := store.BrowseScopedSessions(con, "", "", "", []string{"proj-1"}, 10)
+	rows, err := store.BrowseScopedSessions(con, "", "", "", []string{"proj-1"}, 10, nil)
 	if err != nil {
 		t.Fatalf("BrowseScopedSessions: %v", err)
 	}
@@ -183,7 +186,7 @@ func TestBrowseScopedSessions_DeterministicTieBreak(t *testing.T) {
 	storetest.InsertSession(t, con, storetest.Session{ID: "sess-a", LastTS: base, MessageCount: 1})
 	storetest.InsertSession(t, con, storetest.Session{ID: "sess-b", LastTS: base, MessageCount: 1})
 
-	rows, err := store.BrowseScopedSessions(con, "", "", "", nil, 10)
+	rows, err := store.BrowseScopedSessions(con, "", "", "", nil, 10, nil)
 	if err != nil {
 		t.Fatalf("BrowseScopedSessions: %v", err)
 	}
@@ -286,5 +289,81 @@ func TestCountsAndCorpusStats(t *testing.T) {
 	want := store.CorpusStats{Sessions: 1, Subagents: 1, Messages: 2, User: 1, Assistant: 1, First: "2026-06-01", Last: "2026-06-02"}
 	if cs != want {
 		t.Errorf("GetCorpusStats = %+v, want %+v", cs, want)
+	}
+}
+
+func TestBrowseRejectsOnlyRecordedPathMismatches(t *testing.T) {
+	con, _ := storetest.NewDB(t)
+	for _, s := range []storetest.Session{
+		{ID: "outside", CWD: "/B/shared", LastTS: 60},
+		{ID: "other-label", Project: "other", CWD: "/A/other", LastTS: 55},
+		{ID: "retained", Project: "shared", CWD: "/A/retained/shared", LastTS: 40},
+		{ID: "unlabeled-inside", CWD: "/A/third/shared", LastTS: 35},
+		{ID: "legacy", Project: "shared", LastTS: 30},
+		{ID: "empty", Project: "shared", LastTS: 20},
+		{ID: "live", Project: "shared", CWD: "/A/shared", LastTS: 10},
+	} {
+		storetest.InsertSession(t, con, s)
+	}
+	if _, err := con.Exec("UPDATE sessions SET cwd='' WHERE id='empty'"); err != nil {
+		t.Fatal(err)
+	}
+	match := query.PathPredicate("/A/", "")
+	for _, tc := range []struct {
+		limit int
+		want  []string
+	}{{1, []string{"retained"}}, {5, []string{"retained", "unlabeled-inside", "legacy", "empty", "live"}}} {
+		rows, err := store.BrowseScopedSessions(con, "", "", "", []string{"shared"}, tc.limit, match)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.SessionID)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("limit %d got %v want %v", tc.limit, got, tc.want)
+		}
+	}
+}
+
+func TestBrowseUsesOneReadSnapshot(t *testing.T) {
+	con, dbPath := storetest.NewDB(t)
+	writer, err := store.ConnectRW(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	for i, dir := range []string{"/A", "/B"} {
+		storetest.InsertSession(t, con, storetest.Session{ID: dir, CWD: dir, LastTS: float64(i + 1)})
+	}
+	matches := query.PathPredicate("/A", "")
+	wrote := false
+	rows, err := store.BrowseScopedSessions(con, "", "", "", nil, 1, func(dir string) bool {
+		if !wrote {
+			wrote = true
+			storetest.InsertSession(t, writer, storetest.Session{ID: "fresh-A", CWD: "/A", LastTS: 3})
+			storetest.InsertSession(t, writer, storetest.Session{ID: "fresh-C", CWD: "/C", LastTS: 4})
+		}
+		return matches(dir)
+	})
+	if err != nil || !wrote || len(rows) != 1 || rows[0].SessionID != "/A" {
+		t.Fatalf("open snapshot: %v, %v", rows, err)
+	}
+	rows, err = store.BrowseScopedSessions(con, "", "", "", nil, 1, matches)
+	if err != nil || len(rows) != 1 || rows[0].SessionID != "fresh-A" {
+		t.Fatalf("fresh snapshot: %v, %v", rows, err)
+	}
+}
+
+func TestBrowseBeforeDirectoryColumn(t *testing.T) {
+	con, _ := storetest.NewDB(t)
+	storetest.InsertSession(t, con, storetest.Session{ID: "older", Project: "shared"})
+	if _, err := con.Exec("ALTER TABLE sessions DROP COLUMN cwd"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.BrowseScopedSessions(con, "", "", "", []string{"shared"}, 1, query.PathPredicate("/A/", ""))
+	if err != nil || len(rows) != 1 || rows[0].SessionID != "older" {
+		t.Fatalf("browse before directory migration: %v, %v", rows, err)
 	}
 }

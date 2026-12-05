@@ -383,8 +383,8 @@ func BrowseDB(dbp string, limit int, since, before string) []BrowseRow {
 
 // BrowseScoped queries recent sessions from an open connection (draining rows
 // first) and populates preview and last activity using the same connection.
-func BrowseScoped(con *sql.DB, limit int, since, before, sourceTool string, projects []string) ([]BrowseAllRow, error) {
-	sessions, err := store.BrowseScopedSessions(con, since, before, sourceTool, projects, limit)
+func BrowseScoped(con *sql.DB, limit int, since, before, sourceTool string, projects []string, matchPath func(string) bool) ([]BrowseAllRow, error) {
+	sessions, err := store.BrowseScopedSessions(con, since, before, sourceTool, projects, limit, matchPath)
 	if err != nil {
 		return nil, err
 	}
