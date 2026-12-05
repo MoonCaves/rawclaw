@@ -111,6 +111,3 @@ CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, conte
 	}
 	return db
 }
-
-// Lifted from rclone/rclone fs/sync/sync_test.go L1265-L1334.
-// Index two sources, introduce an error and new healthy content, then check both.

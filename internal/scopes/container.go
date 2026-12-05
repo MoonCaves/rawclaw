@@ -21,10 +21,12 @@ type CatalogFailures map[string]struct{}
 func (failed CatalogFailures) discover(adapter source.Source) ([]source.Container, error) {
 	if detailed, ok := adapter.(interface {
 		DiscoverCatalog() ([]source.Container, []*fs.PathError)
-	}); ok && failed != nil {
+	}); ok {
 		containers, problems := detailed.DiscoverCatalog()
-		for _, problem := range problems {
-			failed[problem.Path] = struct{}{}
+		if failed != nil {
+			for _, problem := range problems {
+				failed[problem.Path] = struct{}{}
+			}
 		}
 		return containers, nil
 	}
