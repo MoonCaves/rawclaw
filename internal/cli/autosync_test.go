@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -199,7 +200,7 @@ func TestOpenAutosyncLog_RotatesOversized(t *testing.T) {
 
 // TestAutosyncInheritedHandleOwnsLockUntilChildExit exercises the same detach
 // and lock transfer used by the real background worker on both OSes.
-// A grandchild with ordinary nil stdin stays alive across the worker's exit.
+// A grandchild reading a separate pipe stays alive across the worker's exit.
 func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 	const role = "RAWCLAW_TEST_AUTOSYNC_LOCK_ROLE"
 	helper := func(kind string) *exec.Cmd {
@@ -211,14 +212,15 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 	case "worker":
 		limitAutosyncLockToChild()
 		grandchild := helper("grandchild")
+		grandchild.Stdin = os.Stdin
 		grandchild.Stdout = os.Stdout
 		if err := grandchild.Run(); err != nil {
 			t.Fatal(err)
 		}
 		return
 	case "grandchild":
-		fmt.Println(os.Getpid())
-		time.Sleep(30 * time.Second) // bounds a lost test runner
+		fmt.Println("ready")
+		_, _ = io.Copy(io.Discard, os.Stdin) // EOF when the test ends
 		return
 	}
 
@@ -233,6 +235,14 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 	if err := passAutosyncLock(child, guard); err != nil {
 		t.Fatal(err)
 	}
+	// Keep the writer independent of child.Wait, which closes Cmd.StdinPipe.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	child.Stdin = reader
 	report, err := child.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -250,20 +260,13 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 	if err := guard.Close(); err != nil {
 		t.Fatal(err)
 	}
-	var pid int
-	if _, err := fmt.Fscan(report, &pid); err != nil {
+	if err := reader.Close(); err != nil {
 		t.Fatal(err)
 	}
-	grandchild, err := os.FindProcess(pid)
-	if err != nil {
-		t.Fatal(err)
+	var ready string
+	if _, err := fmt.Fscan(report, &ready); err != nil || ready != "ready" {
+		t.Fatalf("grandchild readiness = %q, err = %v", ready, err)
 	}
-	t.Cleanup(func() {
-		if err := grandchild.Kill(); err != nil {
-			t.Errorf("grandchild exited before the lock check finished: %v", err)
-		}
-		_ = grandchild.Release()
-	})
 	if second, err := acquireAutosyncProcessLock(path); err == nil {
 		_ = second.Close()
 		t.Fatal("competing process could open the lock during autosync")
@@ -279,4 +282,9 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 		t.Fatalf("autosync worker exited, but the lock remains held: %v", err)
 	}
 	_ = next.Close()
+	// Go's TestContextCancel checks a live pipe reader by writing to its stdin.
+	// Only the grandchild still has a reader after killing and waiting for the worker.
+	if _, err := io.WriteString(writer, "echo"); err != nil {
+		t.Fatal(err)
+	}
 }

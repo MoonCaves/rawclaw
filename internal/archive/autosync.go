@@ -25,10 +25,12 @@ func autosyncTokenPath() string {
 // token keeps ordinary invocations on the single-stat path.
 func AutosyncDue(now time.Time) bool {
 	st, err := os.Stat(autosyncTokenPath())
-	if err != nil {
-		return os.IsNotExist(err)
+	if err == nil {
+		return !autosyncTokenFresh(now, st)
+	} else if !os.IsNotExist(err) {
+		return false
 	}
-	return !autosyncTokenFresh(now, st)
+	return true
 }
 
 func autosyncTokenFresh(now time.Time, st os.FileInfo) bool {
