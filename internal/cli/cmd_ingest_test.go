@@ -18,6 +18,7 @@ import (
 	"github.com/MoonCaves/rawclaw/internal/index"
 	"github.com/MoonCaves/rawclaw/internal/paths"
 	"github.com/MoonCaves/rawclaw/internal/source"
+	"github.com/MoonCaves/rawclaw/internal/source/claude"
 	"github.com/MoonCaves/rawclaw/internal/store"
 )
 
@@ -862,6 +863,36 @@ func TestBulkIngestReadsEachClaudeTranscriptWorkspace(t *testing.T) {
 		}
 		if cwd != want || project != filepath.Base(want) {
 			t.Fatalf("session %s stored project %q and directory %q, want %q and %q", id, project, cwd, filepath.Base(want), want)
+		}
+	}
+}
+
+func TestBulkIngestRepairsPreviouslyStoredWorkspace(t *testing.T) {
+	root := newCfgRoot(t)
+	const sid = "22222222-0000-0000-0000-000000000002"
+	const cwd = "/workspace/orchard"
+	path := writeLiveSession(t, root, "-workspace-harbor", sid, cwd, "orchard transcript")
+	dbp := index.RefreshDBPath("claude", sid, path)
+	old := source.Container{ID: sid, Path: path, CWD: "/workspace/harbor"}
+	if _, err := index.EnsureFreshContainer(dbp, old, claude.New().Messages, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "ingest", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dbPath := range []string{dbp, index.ConsolidatedPath()} {
+		con, err := store.ConnectRO(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var project, got string
+		err = con.QueryRow("SELECT project, cwd FROM sessions WHERE id=?", sid).Scan(&project, &got)
+		_ = con.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != cwd || project != filepath.Base(cwd) {
+			t.Fatalf("stored identity is (%q, %q), want (%q, %q)", project, got, filepath.Base(cwd), cwd)
 		}
 	}
 }
