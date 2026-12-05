@@ -46,6 +46,19 @@ jobs:
       - name: Verify native Claude child workspace cache invalidation
         run: go test -v -count=1 -run '^TestIndex_NamedChild' ./internal/index
 
+      - name: Verify native read-only SQLite filenames
+        run: |
+          $binary = Join-Path $env:RUNNER_TEMP 'store-tests.exe'
+          go test -c -o $binary ./internal/store
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $binary '-test.v' '-test.run=^TestConnectROLiteralPath$'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The hosted runner's existing loopback share exposes the same temporary directory.
+          $env:TMP = '\\localhost\' + $env:TEMP.Replace(':', '$')
+          $env:TEMP = $env:TMP
+          Get-Item -LiteralPath $env:TMP -ErrorAction Stop | Out-Null
+          & $binary '-test.v' '-test.run=^TestConnectROLiteralPath$'
+
   lint:
     runs-on: ubuntu-latest
     steps:

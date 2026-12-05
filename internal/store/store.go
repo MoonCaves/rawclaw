@@ -406,8 +406,8 @@ const ROMmapSize = 0x7fff0000 // ~2 GiB read-only mmap window
 // rows from the first are still open — blocks forever waiting for a second
 // connection (the view.Browse / semantic.VecKNN deadlock class).
 func ConnectRO(dbp string) (*sql.DB, error) {
-	dsn := fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=cache_size(-64000)&_pragma=mmap_size(%d)", dbp, ROMmapSize)
-	con := sql.OpenDB(recoveryConnector{path: dbp, dsn: dsn})
+	query := fmt.Sprintf("mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=cache_size(-64000)&_pragma=mmap_size(%d)", ROMmapSize)
+	con := sql.OpenDB(recoveryConnector{path: dbp, dsn: sqliteFileURI(dbp, query)})
 	con.SetMaxOpenConns(1) // modernc serializes; readers stay single-conn
 	return con, nil
 }
