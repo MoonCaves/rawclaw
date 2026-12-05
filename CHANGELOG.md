@@ -13,7 +13,7 @@ All notable changes to RawClaw are documented in this file.
 ### Fixed
 
 - RawClaw now finds Hermes sessions that have no recorded working directory, including when you look them up by session ID.
-- Claude-only searches exclude retained caches belonging to other registered sources, including Hermes.
+- Claude-only searches exclude previously indexed Hermes sessions.
 - Use exact ID equality in OpenCode's registered session lookup instead of prefix matching.
 - Preserve JSON escapes in Claude Code and Codex catalog working directories and transcript paths with a native serializer; session-ID/event extraction and Antigravity metadata retain their existing limitations.
 - Corrected consolidated-index warnings that incorrectly promised a per-project fallback during prewarm and cached tag-refresh checks.
