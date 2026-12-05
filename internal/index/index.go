@@ -64,6 +64,10 @@ func DBPath(transcriptDir string) string {
 // ("claude"/"codex"), used only to backfill source_tool on an in-place durability
 // migration (D6).
 func EnsureSchema(con *sql.DB, sourceID string) error {
+	return ensureSchema(con, sourceID, true)
+}
+
+func ensureSchema(con *sql.DB, sourceID string, allowReplace bool) error {
 	// Read the schema-version marker FIRST, before running the full base Schema.
 	// Schema creates idx_msg_session_uuid on messages(session_id, uuid); on a
 	// pre-v4 db the messages table lacks the uuid column, so running Schema first
@@ -78,7 +82,7 @@ func EnsureSchema(con *sql.DB, sourceID string) error {
 		// the current shape (incl. the durability columns), then stamps the version.
 		// The JSONL transcript is the source of truth, so a dropped cache is reindexed
 		// losslessly. This IS the migration path (e.g. v3 → v4 adds messages.uuid).
-		if rerr := store.Rebuild(con); rerr != nil {
+		if rerr := store.EnsureBaseSchema(con, allowReplace); rerr != nil {
 			return fmt.Errorf("ensure schema rebuild: %w", rerr)
 		}
 		// A rebuilt db already has the substring index (store.Rebuild creates it)
@@ -985,7 +989,7 @@ func reconcileOrphanDB(dbp string, complete bool) (nSessions int, err error) {
 	// (e.g. from an archive clone created before durable retention) lacks the
 	// provenance columns and must be migrated in place so the scan has columns
 	// to read and stamp.
-	if err := EnsureSchema(con, sourceClaude); err != nil {
+	if err := ensureSchema(con, sourceClaude, complete); err != nil {
 		if isBusy(err) {
 			return store.CountTopLevelSessions(dbp), nil
 		}

@@ -313,7 +313,7 @@ func ensureIndexedContainers(dbp string, reindex bool, scan source.Discovery, ms
 	}
 	defer con.Close()
 
-	if err := ensureContainerSchema(con, sourceID); err != nil {
+	if err := ensureContainerSchema(con, sourceID, scan.Complete); err != nil {
 		if isBusy(err) {
 			return store.CountSessions(dbp), IndexStale, nil
 		}
@@ -413,8 +413,8 @@ func updateContainers(con *sql.DB, scan source.Discovery, msgs MessagesFunc, sou
 }
 
 // ensureContainerSchema runs the one-time FTS repair on container caches.
-func ensureContainerSchema(con *sql.DB, sourceID string) error {
-	if err := EnsureSchema(con, sourceID); err != nil {
+func ensureContainerSchema(con *sql.DB, sourceID string, complete bool) error {
+	if err := ensureSchema(con, sourceID, complete); err != nil {
 		return err
 	}
 	if _, err := con.Exec(store.FTSSQL); err != nil {

@@ -8,6 +8,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -320,6 +321,12 @@ func cacheHome() string {
 // Rebuild replaces an obsolete schema and its search indexes atomically.
 // A peer may have already migrated and indexed data while this opener waited.
 func Rebuild(con *sql.DB) error {
+	return EnsureBaseSchema(con, true)
+}
+
+// EnsureBaseSchema initializes an empty database or keeps the current schema.
+// Replacing an obsolete application schema requires the complete rebuild inputs.
+func EnsureBaseSchema(con *sql.DB, allowReplace bool) error {
 	ctx := context.Background()
 	conn, err := con.Conn(ctx)
 	if err != nil {
@@ -339,6 +346,15 @@ func Rebuild(con *sql.DB) error {
 	}
 	if applied {
 		return nil
+	}
+	if !allowReplace {
+		var hasTables bool
+		if err := conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name != 'meta')").Scan(&hasTables); err != nil {
+			return err
+		}
+		if hasTables {
+			return errors.New("cannot replace an existing index schema with incomplete source inputs")
+		}
 	}
 	if _, err := conn.ExecContext(ctx, dropSQL); err != nil {
 		return fmt.Errorf("rebuild drop: %w", err)
