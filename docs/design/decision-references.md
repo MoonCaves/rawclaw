@@ -706,6 +706,8 @@ QMD obtains the query embedding before starting a read transaction. Its nearest-
 
 AgentsView reads the winning message's own content, role, timestamp, project and parent session when enriching a semantic hit. RawClaw reads the same source fields along with its stable message UUID. [AgentsView semantic metadata (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2370-L2415)
 
+AgentsView joins semantic hits to source messages using both session and message identity. RawClaw applies that join to stored vectors before ranking, so a reused message row ID cannot select another session. [AgentsView SQLite message join (MIT)](https://github.com/kenn-io/agentsview/blob/8d8fcd9c8e4add9615a1e5a851924ee3bfb9cf98/internal/db/search_content.go#L2388-L2401)
+
 
 A scoped vector search selects eligible messages before the existing cosine ranking so that many closer messages in another project cannot displace the requested project's results. It shares the metadata predicates used by keyword retrieval. [msgvault’s filtered candidate query (MIT)](https://github.com/kenn-io/msgvault/blob/1b55e46a06b6624e1640a4fec9a640450f8d619d/internal/vector/sqlitevec/backend.go#L1249-L1305) · [QMD’s consistent metadata filter across retrieval legs (MIT)](https://github.com/tobi/qmd/blob/8be0c42395c02ff73bce6d6c2e67d7905b0a771c/src/store.ts#L6967-L6972) · [grepai’s scoped cosine search (MIT)](https://github.com/yoanbernabeu/grepai/blob/9cf58bf41dcd45813ec697b2fcda43cbabb08c84/store/gob.go#L82-L108)
 
@@ -724,3 +726,7 @@ Claude Stats repairs each live session from its own source file. Its test seeds 
 ## Working-directory selection in scoped browse
 
 With two Hermes projects named `shared`, ordinary browse of the older project returned the newer project's session at `--limit 1`. The consolidated search already distinguishes an explicitly selected transcript folder from a working directory and intersects the selected project with path filters. Scoped browse passes that working directory to the existing store query, which filters recorded directories before ranking sessions. [Working-directory selection](https://github.com/MoonCaves/rawclaw/blob/b7a96c71aa4a2c24cfa1c39b615006135b91e686/internal/cli/cli_search.go#L405-L414) · [Directory intersection](https://github.com/MoonCaves/rawclaw/blob/b7a96c71aa4a2c24cfa1c39b615006135b91e686/internal/agentproto/topics.go#L232-L272) · [Ranked browse query](https://github.com/MoonCaves/rawclaw/blob/b7a96c71aa4a2c24cfa1c39b615006135b91e686/internal/store/sessions.go#L30-L52)
+
+## Exact transcript search
+
+RawClaw keeps an explicit exact search on its keyword index even when an embedding provider is available. MARM returns its exact results before loading the encoder. [MARM exact retrieval (Apache-2.0)](https://github.com/Lyellr88/marm-memory/blob/a8534dd2a3692947ba3089f810ff335f3f765f53/marm-mcp-server/marm_mcp_server/core/memory_recall.py#L202-L224)

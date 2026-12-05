@@ -126,7 +126,8 @@ func TestSearchSkipsEmbeddingWhenLexicalLimitIsFull(t *testing.T) {
 	}
 
 	emb := &countingEmbedder{}
-	env := Search("lexical", []view.Scope{{Project: paths.ProjectLabel(proj), TDir: proj}}, SearchOpts{Limit: 1}, emb)
+	scope := []view.Scope{{Project: paths.ProjectLabel(proj), TDir: proj}}
+	env := Search("lexical", scope, SearchOpts{Limit: 1}, emb)
 	if len(env.Results) != 1 {
 		t.Fatalf("keyword search returned %d results, want 1", len(env.Results))
 	}
@@ -135,5 +136,15 @@ func TestSearchSkipsEmbeddingWhenLexicalLimitIsFull(t *testing.T) {
 	}
 	if env.VectorCoverage.Ran {
 		t.Fatal("vector coverage ran despite a full lexical window")
+	}
+
+	// A nonmatching exact query must keep the encoder idle even with spare results.
+	exact := Search("absent phrase", scope, SearchOpts{Exact: true, Limit: 5}, emb)
+	if len(exact.Results) != 0 || emb.calls != 0 {
+		t.Fatalf("exact miss returned %d results and made %d embedding calls", len(exact.Results), emb.calls)
+	}
+	Search("absent phrase", scope, SearchOpts{Limit: 5}, emb)
+	if emb.calls != 1 {
+		t.Fatalf("ordinary miss made %d embedding calls, want 1", emb.calls)
 	}
 }
