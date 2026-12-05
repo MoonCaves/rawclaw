@@ -127,6 +127,8 @@ is available for resolved Claude sessions only.
 
 Search defaults to **answer-first**: queries answer instantly from the consolidated search store instead of waiting on a synchronous disk crawl or reindex. If recent sessions are not yet ingested (or the store is behind), search returns available hits immediately with an honest staleness note (`note: sessions not yet ingested — background ingest triggered` or `note: sessions not yet ingested — run 'rawclaw ingest' to refresh`; in `--json`, `stale: true` and an `index_stale` structured warning) and triggers a background ingest pass. When you need guaranteed synchronous freshness before searching, passing `--reindex`, `--dir`, or `--this-project` refreshes the targeted scope before answering.
 
+If a project index is damaged, a forced rebuild replaces it only after RawClaw reads every selected transcript. When a damaged database header has a recovery journal, RawClaw leaves the files together for recovery. After resolving the reported problem, rerun the search with `--reindex`.
+
 Bare browse (`rawclaw`) follows the same answer-first pattern from the consolidated store; use `--reindex` to bypass the consolidated store and refresh source indexes before browsing.
 
 `rawclaw ingest [session8]` refreshes one session (full id or prefix) into the consolidated search store; without an argument it refreshes all discoverable active sessions. Before search or browse executes, rawclaw ensures that recent/active sessions (including the caller's current session, if any) have their latest appended turns folded into the consolidated store. Repeated or concurrent ingests are safe: unchanged sessions are skipped and the consolidated-store write is serialized with bounded retry.
