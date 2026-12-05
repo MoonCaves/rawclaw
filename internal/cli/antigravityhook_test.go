@@ -68,7 +68,7 @@ func TestAntigravityStopScript_DispatchesPrewarmDetached(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub := "#!/bin/sh\nprintf '%s' \"$*\" > \"" + marker + "\"\n"
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(stub), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), stub)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rendered, err := renderAntigravityPrimeScript("''")
@@ -82,7 +82,9 @@ func TestAntigravityStopScript_DispatchesPrewarmDetached(t *testing.T) {
 
 	cmd := exec.Command(sh, scriptPath)
 	cmd.Env = append(os.Environ(), "PATH="+stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	cmd.Stdin = strings.NewReader(`{"conversationId":"test-conversation","terminationReason":"model_stop"}`)
+	cmd.Stdin = strings.NewReader(`{"conversationId":
+"test-conversati\u006fn","terminationReason":
+"model_stop"}`)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("run stop hook: %v (out=%q)", err, out)
 	}
@@ -112,8 +114,9 @@ func TestAntigravityPrimeScript_InvocationNum0(t *testing.T) {
 	}
 
 	// Stub `rawclaw` on PATH so fallback succeeds
+	t.Setenv("RAWCLAW_CATALOG_DIR", filepath.Join(t.TempDir(), "catalog"))
 	stubDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), "#!/bin/sh\nexit 0\n")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -179,7 +182,7 @@ func TestAntigravityPrimeScript_InvocationNum1_ExitsQuietly(t *testing.T) {
 	}
 
 	stubDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), "#!/bin/sh\nexit 0\n")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -219,8 +222,9 @@ func TestAntigravityPrimeScript_Contract_RecordedPayload(t *testing.T) {
 		t.Skip("no sh available")
 	}
 
+	t.Setenv("RAWCLAW_CATALOG_DIR", filepath.Join(t.TempDir(), "catalog"))
 	stubDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), "#!/bin/sh\nexit 0\n")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 

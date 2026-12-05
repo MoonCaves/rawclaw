@@ -19,7 +19,7 @@ All notable changes to RawClaw are documented in this file.
 - Include the existing Hermes adapter in the shared `--source` help roster.
 - Claude-only searches exclude previously indexed Hermes sessions.
 - Use exact ID equality in OpenCode's registered session lookup instead of prefix matching.
-- Preserve JSON escapes in Claude Code and Codex catalog working directories and transcript paths with a native serializer; session-ID/event extraction and Antigravity metadata retain their existing limitations.
+- Claude Code, Codex, and Antigravity hooks handle multiline JSON and escaped characters in events, session IDs, and catalog paths. Re-run `rawclaw setup` to update installed hooks.
 - Corrected consolidated-index warnings that incorrectly promised a per-project fallback during prewarm and cached tag-refresh checks.
 
 - Resolve home-relative durable data paths on Windows by expanding the home prefix before joining path components.
@@ -41,7 +41,6 @@ All notable changes to RawClaw are documented in this file.
 - `topics --help` now explains that a session lookup miss may build or refresh project indexes.
 - **Setup help guidance.** Disclose that Goose and Hermes shell hooks can record an empty working directory for paths containing double quotes, backslashes, or newlines; hook behavior is unchanged.
 - `--resume` honors `CLAUDE_CLI_NAME` for Claude sessions and quotes each printed argument as one shell word.
-- `setup --help` now discloses the escaped-quote JSON extraction limitation in Claude Code, Codex, and Antigravity shell hooks; hook behavior is unchanged.
 
 ## [v0.12.0] - 2026-09-02
 

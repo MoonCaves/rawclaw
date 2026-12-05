@@ -526,7 +526,9 @@ func TestPrimeScript_CatalogWriteFailure_NeverFailsHook(t *testing.T) {
 	}
 
 	stubDir := t.TempDir()
-	stubRawclaw(t, stubDir)
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), "#!/bin/sh\nexit 0\n")), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	scriptPath := filepath.Join(t.TempDir(), "prime.sh")
 	if err := os.WriteFile(scriptPath, []byte(renderHookScript(rawclawPrimeScript, "''")), 0o755); err != nil {

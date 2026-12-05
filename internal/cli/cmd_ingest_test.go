@@ -85,6 +85,7 @@ func TestPrimeScripts_StopLaunchDetachedPrewarm(t *testing.T) {
 		t.Skip("no sh available")
 	}
 
+	realBinary := buildHookCatalogRawclaw(t)
 	for _, tc := range []struct {
 		name string
 		tmpl string
@@ -97,7 +98,7 @@ func TestPrimeScripts_StopLaunchDetachedPrewarm(t *testing.T) {
 			logPath := filepath.Join(t.TempDir(), "calls.log")
 			stubPath := filepath.Join(stubDir, "rawclaw")
 			stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$RAWCLAW_TEST_LOG\"\n"
-			if err := os.WriteFile(stubPath, []byte(stub), 0o755); err != nil {
+			if err := os.WriteFile(stubPath, []byte(hookCatalogStub(realBinary, stub)), 0o755); err != nil {
 				t.Fatal(err)
 			}
 
@@ -110,7 +111,9 @@ func TestPrimeScripts_StopLaunchDetachedPrewarm(t *testing.T) {
 				"PATH="+stubDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"RAWCLAW_TEST_LOG="+logPath,
 			)
-			cmd.Stdin = strings.NewReader(`{"hook_event_name":"Stop","session_id":"session-stop-123456"}`)
+			cmd.Stdin = strings.NewReader(`{"hook_event_name":
+"St\u006fp","session_id":
+"session-stop-12345\u0036"}`)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("Stop hook failed: %v, out: %s", err, out)
 			}
@@ -397,6 +400,7 @@ func TestPrimeScripts_SessionStartIngestsWhenCatalogUnavailable(t *testing.T) {
 		t.Skip("no sh available")
 	}
 
+	realBinary := buildHookCatalogRawclaw(t)
 	for _, tc := range []struct {
 		name string
 		tmpl string
@@ -413,7 +417,7 @@ func TestPrimeScripts_SessionStartIngestsWhenCatalogUnavailable(t *testing.T) {
 			}
 			logPath := filepath.Join(root, "calls.log")
 			stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$RAWCLAW_TEST_LOG\"\n"
-			if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(stub), 0o755); err != nil {
+			if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(realBinary, stub)), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			parent := filepath.Join(root, "catalog-parent")
@@ -466,7 +470,9 @@ func TestClaudePrimeScript_ExecutesDetachedIngest(t *testing.T) {
 	}
 
 	stubDir := t.TempDir()
-	stubRawclaw(t, stubDir)
+	if err := os.WriteFile(filepath.Join(stubDir, "rawclaw"), []byte(hookCatalogStub(buildHookCatalogRawclaw(t), "#!/bin/sh\nexit 0\n")), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	scriptPath := filepath.Join(t.TempDir(), "prime.sh")
 	if err := os.WriteFile(scriptPath, []byte(renderHookScript(rawclawPrimeScript, "''")), 0o755); err != nil {
