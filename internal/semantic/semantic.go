@@ -476,8 +476,8 @@ func VecKNN(con *sql.DB, qvec []float64, k int, f store.Filter) []VecHit {
 // Fuse merges keyword anchors + vector KNN via RRF(k=RRFConstant) by message id,
 // returning a merged anchor list ordered by fused score (each row's Fused set).
 // Keyword-only rows keep their fields; vector-only rows are synthesized (Cov=0).
-func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, f store.Filter) []retrieve.Anchor {
-	vhits := VecKNN(con, qvec, knnK, f)
+func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, p retrieve.SearchParams) []retrieve.Anchor {
+	vhits := VecKNN(con, qvec, knnK, p.StoreFilter())
 
 	score := map[int]float64{}
 	rowmap := map[int]retrieve.Anchor{}
@@ -515,7 +515,10 @@ func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, f sto
 	for _, id := range ids {
 		r := rowmap[id]
 		r.Fused = score[id]
-		if r.Expl != nil {
+		if p.Explain {
+			if r.Expl == nil {
+				r.Expl = &retrieve.ScoreExplain{}
+			}
 			r.Expl.SetFusion(r.Fused)
 		}
 		merged = append(merged, r)

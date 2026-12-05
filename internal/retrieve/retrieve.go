@@ -354,17 +354,12 @@ func Explain(covs []int, in ExplainInputs) []ScoreExplain {
 }
 
 func (in ExplainInputs) explainAt(rank, cov int, routine bool) ScoreExplain {
-	tier := "normal"
-	if routine {
-		tier = "routine"
-	}
 	e := ScoreExplain{
 		Coverage: cov,
-		Final:    rank,
 		Method:   rankMethod(in),
 		Terms:    append([]string(nil), in.Terms...),
-		Tier:     tier,
 	}
+	e.SetPosition(rank, routine)
 	switch e.Method {
 	case MethodSortOverlay:
 		e.BM25Rank = -1
@@ -375,6 +370,15 @@ func (in ExplainInputs) explainAt(rank, cov int, routine bool) ScoreExplain {
 		e.BM25Rank = -1
 	}
 	return e
+}
+
+// SetPosition records where the selected hit appears and its routine tier.
+func (e *ScoreExplain) SetPosition(rank int, routine bool) {
+	e.Final = rank
+	e.Tier = "normal"
+	if routine {
+		e.Tier = "routine"
+	}
 }
 
 // SetFusion records the ranker's returned score. Each input has its own BM25 rank.
