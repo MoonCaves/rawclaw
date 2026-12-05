@@ -13,6 +13,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- A cached Claude child refreshes its workspace after the parent transcript moves projects.
+
 - An explicit vector rebuild embeds in the foreground without starting a second worker for the same store.
 
 - Browsing with a source and `--this-project` checks each recorded working directory before applying the limit, including when unrelated projects share a name.

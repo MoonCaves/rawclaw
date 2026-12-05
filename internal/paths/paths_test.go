@@ -94,6 +94,11 @@ func TestFirstCWD(t *testing.T) {
 			want:  "/home/user/proj",
 		},
 		{
+			name:  "escaped field name",
+			lines: []string{`{"c\u0077d":"/escaped"}`},
+			want:  "/escaped",
+		},
+		{
 			name:  "nested message.cwd",
 			lines: []string{`{"message":{"cwd":"/home/user/nested"}}`},
 			want:  "/home/user/nested",

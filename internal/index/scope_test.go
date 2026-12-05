@@ -184,6 +184,24 @@ func TestIndex_NamedChildUsesItsParentsWorkspace(t *testing.T) {
 	if project != "later" || cwd != "/w/later" {
 		t.Errorf("named child scope = (%q, %q), want its parent's project and cwd", project, cwd)
 	}
+	writeJSONL(t, filepath.Join(bucket, "later.jsonl"), `{"type":"user","cwd":"/w/reassigned","message":{"content":"parent"}}`)
+	if err := UpdateIndex(con, proj); err != nil {
+		t.Fatal(err)
+	}
+	project, cwd, _, _ = scopeOfSession(t, con, "later/child")
+	if project != "reassigned" || cwd != "/w/reassigned" {
+		t.Errorf("unchanged child scope after parent edit = (%q, %q)", project, cwd)
+	}
+	writeJSONL(t, filepath.Join(threadDir, "child.jsonl"),
+		`{"type":"user","message":{"content":"nested"}}`,
+		`{"type":"user","cwd":"/w/own","message":{"content":"child workspace"}}`)
+	if err := UpdateIndex(con, proj); err != nil {
+		t.Fatal(err)
+	}
+	project, cwd, _, _ = scopeOfSession(t, con, "later/child")
+	if project != "own" || cwd != "/w/own" {
+		t.Errorf("child scope after appending its first cwd = (%q, %q)", project, cwd)
+	}
 }
 
 // TestBackfillScope_NestedThreadTakesProjectScope is the same guarantee on the

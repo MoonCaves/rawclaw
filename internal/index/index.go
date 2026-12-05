@@ -678,10 +678,7 @@ func reindexFileWithOrigin(con *sql.DB, path, transcriptDir, origin string, scop
 	if parent != "" {
 		parentArg = parent
 	} // else nil -> SQL NULL for a missing parent
-	if dir := filepath.Dir(path); cwd == "" && filepath.Base(dir) == "subagents" {
-		parentPath := filepath.Dir(dir) + ".jsonl"
-		cwd = paths.FileCWD(paths.ContainedRealpath(realpath(transcriptDir), parentPath))
-	}
+	cwd = claudeSessionCWD(path, transcriptDir, cwd, scope)
 	projectArg, cwdArg := scopeOf(cwd, scope)
 	if _, err := tx.Exec(
 		"INSERT OR REPLACE INTO sessions(id,started_at,last_ts,message_count,is_subagent,parent_id,origin_machine,source_tool,source_path,only_copy_since,project,cwd) VALUES(?,?,?,?,?,?,?,?,?,NULL,?,?)",
@@ -797,6 +794,17 @@ func parseTranscript(path, sid string) (rows []model.Message, started, last floa
 	return info.Messages, info.Started, info.Last, info.CWD, true
 }
 
+func claudeSessionCWD(path, transcriptDir, cwd string, scope projectScope) string {
+	if dir := filepath.Dir(path); cwd == "" && filepath.Base(dir) == "subagents" {
+		parentPath := filepath.Dir(dir) + ".jsonl"
+		cwd = paths.FileCWD(paths.ContainedRealpath(realpath(transcriptDir), parentPath))
+	}
+	if cwd == "" {
+		return scope.cwd
+	}
+	return cwd
+}
+
 // scopeOf resolves the (project, cwd) pair to stamp on a session row. project is
 // the basename of the recorded cwd — the same label paths.ProjectLabel shows —
 // falling back to the enclosing directory's name when the transcript records no
@@ -906,14 +914,24 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 		}
 		// Skip a tombstoned session: its file may have been re-created (or never
 		// removed from disk), but the user deleted it — honor that across reindex.
-		if sid, _, _ := provenance.SessionIDFor(f, transcriptDir); isMember(tombstoned, sid) {
+		sid, _, parent := provenance.SessionIDFor(f, transcriptDir)
+		if isMember(tombstoned, sid) {
 			continue
 		}
 		mtime := mtimeOf(st)
 		size := st.Size()
-		var prev fileMeta
-		var found bool
-		if prev, found = cur[rp]; found {
+		prev, found := cur[rp]
+		forceParse := false
+		if found && parent != "" {
+			var stored sql.NullString
+			err := con.QueryRow("SELECT cwd FROM sessions WHERE id=?", sid).Scan(&stored)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("read workspace for %s: %w", sid, err)
+			}
+			current := claudeSessionCWD(f, transcriptDir, paths.FileCWD(f), scope)
+			forceParse = err == nil && stored.String != current
+		}
+		if found && !forceParse {
 			if absDiff(prev.mtime, mtime) < 0.001 && prev.size == size {
 				if prev.fp == provenance.FileFingerprint(f, size) {
 					continue // genuinely unchanged
@@ -921,7 +939,7 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 			}
 		}
 
-		if found && prev.size > 0 && size > prev.size {
+		if found && !forceParse && prev.size > 0 && size > prev.size {
 			sid, isSub, parent := provenance.SessionIDFor(f, transcriptDir)
 			c := source.Container{
 				ID:         sid,
