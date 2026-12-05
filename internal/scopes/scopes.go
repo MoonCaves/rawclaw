@@ -303,10 +303,13 @@ func Resolve(sc view.Scope, reindex bool) (string, index.IndexStatus, error) {
 // CWD returns the working dir used for path filtering: the scope's own CWD if
 // set (Codex), else derived from the Claude transcript dir.
 func CWD(sc view.Scope) string {
-	// An unknown directory has no filesystem fallback. Adapted from Backstory
-	// internal/project/key.go L332-L340 @08ff4b58461cc0987be029991e25734253c04345 (MIT).
-	if sc.CWD != "" || sc.TDir == "" {
+	if sc.CWD != "" {
 		return sc.CWD
+	}
+	// AgentsView internal/server/cursor_dir.go L13-L24
+	// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
+	if sc.TDir == "" {
+		return ""
 	}
 	return paths.ProjectCWD(sc.TDir)
 }
@@ -346,7 +349,8 @@ func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
 	var out []view.Scope
 	seen := make(map[string]struct{})
 	for _, sc := range scopes {
-		// Backstory internal/project/key.go L332-L340 returns before Git lookup for an empty directory.
+		// AgentsView internal/db/worktree_candidates.go L430-L441
+		// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
 		cwd := CWD(sc)
 		if cwd == "" {
 			continue

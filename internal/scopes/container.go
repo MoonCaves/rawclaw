@@ -115,9 +115,14 @@ func orphanContainerScopes(sourceID string, liveDBs map[string]struct{}) []view.
 		if n <= 0 {
 			continue
 		}
+		// Use the same CWD-bearing scope as live discovery, container.go L55-L61
+		// @ee32e412d8c6113253b784de48439b6d87b16582 (MIT).
+		cwd := retainedProjectCWD(dbp)
 		out = append(out, view.Scope{
 			Project: containerOrphanLabel(sourceID, filepath.Base(dbp)),
-			DBP:     dbp, CWD: retainedProjectCWD(dbp), Source: sourceID,
+			DBP:     dbp,
+			CWD:     cwd,
+			Source:  sourceID,
 		})
 	}
 	return out
@@ -134,7 +139,7 @@ func retainedProjectCWD(dbp string) string {
 	}
 	defer con.Close()
 	var cwd string
-	if err := con.QueryRow("SELECT cwd FROM sessions WHERE cwd != '' LIMIT 1").Scan(&cwd); err != nil {
+	if err := con.QueryRow("SELECT cwd FROM sessions WHERE cwd != '' ORDER BY started_at DESC LIMIT 1").Scan(&cwd); err != nil {
 		return ""
 	}
 	return cwd
