@@ -345,30 +345,6 @@ func FilterByPath(scope []view.Scope, include, exclude string) []view.Scope {
 	return out
 }
 
-// projectRootOrCWD follows Localview's candidate identity (lib.rs L34-L35,
-// L56-L63). RawClaw's GitRoot also resolves linked worktrees.
-func projectRootOrCWD(cwd string) string {
-	dir := paths.Realpath(cwd)
-	if root := paths.GitRoot(dir); root != "" {
-		return root
-	}
-	return dir
-}
-
-// ProjectDirPredicate applies the same project identity to the requested
-// directory and each candidate's recorded working directory.
-func ProjectDirPredicate(dir string) func(string) bool {
-	target := projectRootOrCWD(paths.ExpandHome(dir))
-	return func(cwd string) bool {
-		// Codex's row_matches_local_cwd rejects missing recorded directories
-		// before comparing their repository identities (resume_picker.rs L2217-L2233).
-		if cwd == "" {
-			return false
-		}
-		return projectRootOrCWD(cwd) == target
-	}
-}
-
 // FilterByProjectDir narrows scopes to those belonging to the project at dir.
 // If dir is inside a Git repository (worktree or primary), it matches any scope
 // whose working directory shares the same Git root repository.
@@ -377,12 +353,29 @@ func FilterByProjectDir(scopes []view.Scope, dir string) []view.Scope {
 	if dir == "" {
 		return scopes
 	}
-	match := ProjectDirPredicate(dir)
+	targetDir := paths.Realpath(paths.ExpandHome(dir))
+	gitRoot := paths.GitRoot(targetDir)
 
 	var out []view.Scope
 	seen := make(map[string]struct{})
 	for _, sc := range scopes {
-		if match(CWD(sc)) {
+		// AgentsView internal/db/worktree_candidates.go L430-L441
+		// @e567ba91eb75c03f7e543ee76325ce0086dfed98 (MIT).
+		cwd := CWD(sc)
+		if cwd == "" {
+			continue
+		}
+		scCWD := paths.Realpath(cwd)
+		matched := false
+		if gitRoot != "" {
+			if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
+				matched = true
+			}
+		}
+		if !matched && scCWD != "" && scCWD == targetDir {
+			matched = true
+		}
+		if matched {
 			key := sc.Project + "|" + sc.TDir + "|" + sc.DBP
 			if _, ok := seen[key]; !ok {
 				seen[key] = struct{}{}

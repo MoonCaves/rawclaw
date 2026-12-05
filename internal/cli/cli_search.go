@@ -420,9 +420,15 @@ func runSearch(cmd *cobra.Command, o *Options, args []string) error {
 		sopts.ScopeFallback = func() []view.Scope {
 			// Preserve thisScope's explicit transcript-directory precedence.
 			if !o.DirSet || td != o.Dir {
-				// Codex binds its repository CWD filter to listing regardless
-				// of Git availability (page_loading.rs L25-L35 @363d8bcd).
-				all := sopts.CatalogFailures.All(ctx, o.Source, o.Reindex, scopes.ProjectDirPredicate(o.Dir))
+				// RawClaw's container refresh matches the recorded CWD before
+				// indexing. Only a Git target can include sibling worktrees.
+				target := paths.Realpath(paths.ExpandHome(o.Dir))
+				exact := func(cwd string) bool { return cwd != "" && paths.Realpath(cwd) == target }
+				match := exact
+				if gitRoot := paths.GitRoot(target); gitRoot != "" {
+					match = func(cwd string) bool { return exact(cwd) || paths.GitRoot(cwd) == gitRoot }
+				}
+				all := sopts.CatalogFailures.All(ctx, o.Source, o.Reindex, match)
 				if matched := scopes.FilterByProjectDir(all, o.Dir); len(matched) > 0 {
 					return matched
 				}
