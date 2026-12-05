@@ -58,6 +58,14 @@ func TestSearchSkipsEmbeddingWhenStoreHasNoVectors(t *testing.T) {
 	if len(env.Results) == 0 {
 		t.Fatal("keyword search returned nothing — the fixture never got indexed, so the embed count below proves nothing")
 	}
+	if env.Complete || !hasCode(env.Warnings, "vector_unavailable") {
+		t.Errorf("missing vector index: complete=%v warnings=%v", env.Complete, codes(env.Warnings))
+	}
+	exact := Search("widget calibration", nil, SearchOpts{Limit: 5, Exact: true}, emb)
+	if hasCode(exact.Warnings, "vector_unavailable") {
+		t.Errorf("exact query warned about vectors: %v", codes(exact.Warnings))
+	}
+
 	if emb.calls != 0 {
 		t.Errorf("the query was embedded %d time(s) against a store with no vectors — that is a blocking network round-trip bought for nothing", emb.calls)
 	}
