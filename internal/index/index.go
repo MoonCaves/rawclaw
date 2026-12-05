@@ -6,8 +6,10 @@ package index
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -457,6 +459,13 @@ func migrateFileIndexColumns(con *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	for _, c := range []struct{ name, decl string }{{"cwd_stat_hash", "cwd_stat_hash INTEGER"}, {"source_cwd", "source_cwd TEXT"}} {
+		if _, ok := have[c.name]; !ok {
+			if _, err := con.Exec("ALTER TABLE file_index ADD COLUMN " + c.decl); err != nil {
+				return fmt.Errorf("add file_index.%s: %w", c.name, err)
+			}
+		}
+	}
 	if _, ok := have["byte_offset"]; !ok {
 		if _, err := con.Exec("ALTER TABLE file_index ADD COLUMN byte_offset INTEGER"); err != nil {
 			return fmt.Errorf("add file_index.byte_offset: %w", err)
@@ -637,15 +646,19 @@ func ReindexFile(con *sql.DB, path, transcriptDir string) bool {
 		return false
 	}
 	rp := realpath(path)
-	return reindexFileWithOrigin(con, path, transcriptDir, "", dirScope(transcriptDir), rp, mtimeOf(st), st.Size()) == nil
+	return reindexFileWithOrigin(con, path, transcriptDir, "", dirScope(transcriptDir), rp, st) == nil
 }
 
 // reindexFileWithOrigin atomically replaces one session's rows under a single
 // transaction: messages, sessions row, and file_index watermark are written
 // together. If any statement or the durable vault write fails, the transaction
 // is rolled back. Returns an error on any failure.
-func reindexFileWithOrigin(con *sql.DB, path, transcriptDir, origin string, scope projectScope, rp string, mtime float64, size int64) error {
+func reindexFileWithOrigin(con *sql.DB, path, transcriptDir, origin string, scope projectScope, rp string, st os.FileInfo) error {
 	sid, isSub, parent := provenance.SessionIDFor(path, transcriptDir)
+	var cwdHash sql.NullInt64
+	if parent != "" {
+		cwdHash = fileCWDStatHash(path, st)
+	}
 
 	rows, started, last, cwd, ok := parseTranscript(path, sid)
 	if !ok {
@@ -678,8 +691,7 @@ func reindexFileWithOrigin(con *sql.DB, path, transcriptDir, origin string, scop
 	if parent != "" {
 		parentArg = parent
 	} // else nil -> SQL NULL for a missing parent
-	cwd = claudeSessionCWD(path, transcriptDir, cwd, scope)
-	projectArg, cwdArg := scopeOf(cwd, scope)
+	projectArg, cwdArg := scopeOf(claudeSessionCWD(path, transcriptDir, cwd, scope), scope)
 	if _, err := tx.Exec(
 		"INSERT OR REPLACE INTO sessions(id,started_at,last_ts,message_count,is_subagent,parent_id,origin_machine,source_tool,source_path,only_copy_since,project,cwd) VALUES(?,?,?,?,?,?,?,?,?,NULL,?,?)",
 		sid, started, last, len(rows), isSub, parentArg, originOr(origin), sourceClaude, realpath(path), projectArg, cwdArg,
@@ -695,8 +707,8 @@ func reindexFileWithOrigin(con *sql.DB, path, transcriptDir, origin string, scop
 		return fmt.Errorf("delete stale file_index: %w", err)
 	}
 	if _, err := tx.Exec(
-		"INSERT OR REPLACE INTO file_index(path,mtime,size,fp,session_id,byte_offset) VALUES(?,?,?,?,?,?)",
-		rp, mtime, size, provenance.FileFingerprint(path, size), sid, size,
+		"INSERT OR REPLACE INTO file_index(path,mtime,size,fp,session_id,byte_offset,cwd_stat_hash,source_cwd) VALUES(?,?,?,?,?,?,?,?)",
+		rp, mtimeOf(st), st.Size(), provenance.FileFingerprint(path, st.Size()), sid, st.Size(), cwdHash, sql.NullString{String: cwd, Valid: cwdHash.Valid},
 	); err != nil {
 		return fmt.Errorf("session %s insert file_index: %w", sid, err)
 	}
@@ -805,6 +817,41 @@ func claudeSessionCWD(path, transcriptDir, cwd string, scope projectScope) strin
 	return cwd
 }
 
+func fileCWDStatHash(path string, info os.FileInfo) sql.NullInt64 {
+	ctime, inode, verified := fileCWDIdentity(path, info)
+	if !verified || inode == 0 {
+		return sql.NullInt64{}
+	}
+	// AgentsView's Claude stat tuple, including its provider separator.
+	var buf [32]byte
+	binary.LittleEndian.PutUint64(buf[:8], uint64(info.Size()))
+	binary.LittleEndian.PutUint64(buf[8:16], uint64(info.ModTime().UnixNano()))
+	binary.LittleEndian.PutUint64(buf[16:24], uint64(ctime))
+	binary.LittleEndian.PutUint64(buf[24:32], inode)
+	h := fnv.New64a()
+	_, _ = h.Write([]byte{0xC1})
+	_, _ = h.Write(buf[:])
+	return sql.NullInt64{Int64: int64(h.Sum64()), Valid: true}
+}
+
+// cachedFileCWD holds the input from the child file. Its parent's directory is
+// resolved separately on every scan and can change while the child is idle.
+func cachedFileCWD(con *sql.DB, path string, info os.FileInfo, previous fileMeta) (string, error) {
+	hash := fileCWDStatHash(path, info)
+	if !hash.Valid {
+		return paths.ReadFileCWD(path)
+	}
+	if previous.sourceCWD.Valid && previous.cwdHash == hash {
+		return previous.sourceCWD.String, nil
+	}
+	cwd, err := paths.ReadFileCWD(path)
+	if err != nil {
+		return "", err
+	}
+	_, err = con.Exec("UPDATE file_index SET cwd_stat_hash=?, source_cwd=? WHERE path=?", hash, cwd, path)
+	return cwd, err
+}
+
 // scopeOf resolves the (project, cwd) pair to stamp on a session row. project is
 // the basename of the recorded cwd — the same label paths.ProjectLabel shows —
 // falling back to the enclosing directory's name when the transcript records no
@@ -863,6 +910,8 @@ func splitLines(data []byte) []string {
 
 // fileMeta is the file_index watermark row.
 type fileMeta struct {
+	cwdHash    sql.NullInt64
+	sourceCWD  sql.NullString
 	mtime      float64
 	size       int64
 	fp         string
@@ -928,7 +977,15 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("read workspace for %s: %w", sid, err)
 			}
-			current := claudeSessionCWD(f, transcriptDir, paths.FileCWD(f), scope)
+			own, errRead := cachedFileCWD(con, rp, st, prev)
+			if errRead != nil {
+				var pathErr *os.PathError
+				if errors.As(errRead, &pathErr) {
+					continue // Retry this transcript on the next scan.
+				}
+				return fmt.Errorf("cache source workspace for %s: %w", sid, errRead)
+			}
+			current := claudeSessionCWD(f, transcriptDir, own, scope)
 			forceParse = err == nil && stored.String != current
 		}
 		if found && !forceParse {
@@ -953,7 +1010,7 @@ func updateIndexWithOrigin(con *sql.DB, transcriptDir, origin string) error {
 		}
 
 		FullReindexCount.Add(1)
-		if err := reindexFileWithOrigin(con, f, transcriptDir, origin, scope, rp, mtime, size); err != nil {
+		if err := reindexFileWithOrigin(con, f, transcriptDir, origin, scope, rp, st); err != nil {
 			return err
 		}
 	}
@@ -1100,7 +1157,7 @@ func orphanWorkPending(dbp string, tombstoned map[string]struct{}, complete bool
 
 // loadFileIndex reads the file_index watermark rows keyed by path.
 func loadFileIndex(con *sql.DB) (map[string]fileMeta, error) {
-	rows, err := con.Query("SELECT path,mtime,size,fp,byte_offset FROM file_index")
+	rows, err := con.Query("SELECT path,mtime,size,fp,byte_offset,cwd_stat_hash,source_cwd FROM file_index")
 	if err != nil {
 		return nil, err
 	}
@@ -1111,10 +1168,12 @@ func loadFileIndex(con *sql.DB) (map[string]fileMeta, error) {
 		var path, fp string
 		var mtime float64
 		var size, byteOffset sql.NullInt64
-		if err := rows.Scan(&path, &mtime, &size, &fp, &byteOffset); err != nil {
+		var cwdHash sql.NullInt64
+		var sourceCWD sql.NullString
+		if err := rows.Scan(&path, &mtime, &size, &fp, &byteOffset, &cwdHash, &sourceCWD); err != nil {
 			return nil, err
 		}
-		out[path] = fileMeta{mtime: mtime, size: size.Int64, fp: fp, byteOffset: byteOffset.Int64}
+		out[path] = fileMeta{mtime: mtime, size: size.Int64, fp: fp, byteOffset: byteOffset.Int64, cwdHash: cwdHash, sourceCWD: sourceCWD}
 	}
 	return out, rows.Err()
 }
