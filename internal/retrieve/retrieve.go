@@ -876,7 +876,7 @@ func MatchAnchors(con *sql.DB, q string, fetch int, p SearchParams) []Anchor {
 	lterms := lowerSet(terms)
 	in := ExplainInputs{Terms: lterms, Multi: multi, Sort: p.Sort, Fused: anchorScores != nil}
 	out := []Anchor{}
-	for _, a := range anchors {
+	for rank, a := range anchors {
 		disp, ok := resolveSnippet(a.Snippet, a.Content, terms, p.IncludeTools)
 		if !ok {
 			continue
@@ -890,7 +890,7 @@ func MatchAnchors(con *sql.DB, q string, fetch int, p SearchParams) []Anchor {
 		}
 		var explanation *ScoreExplain
 		if p.Explain {
-			score := in.explainAt(len(out), cov, routines[a.SessionID])
+			score := in.explainAt(rank, cov, routines[a.SessionID])
 			if in.Fused {
 				score.SetFusion(fused)
 			}
