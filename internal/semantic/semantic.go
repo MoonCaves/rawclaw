@@ -516,10 +516,12 @@ func Fuse(con *sql.DB, kwRows []retrieve.Anchor, qvec []float64, knnK int, p ret
 		r := rowmap[id]
 		r.Fused = score[id]
 		if p.Explain {
-			if r.Expl == nil {
-				r.Expl = &retrieve.ScoreExplain{}
+			explanation := retrieve.ScoreExplain{Coverage: r.Cov}
+			if r.Expl != nil {
+				explanation = *r.Expl
 			}
-			r.Expl.SetFusion(r.Fused)
+			explanation.SetFusion(r.Fused)
+			r.Expl = &explanation
 		}
 		merged = append(merged, r)
 	}
