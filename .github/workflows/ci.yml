@@ -34,6 +34,16 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+  windows-autosync:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Verify native autosync process handle ownership
+        run: go test -v -count=1 -run '^TestAutosyncInheritedHandleOwnsLockUntilChildExit$' ./internal/cli
+
   lint:
     runs-on: ubuntu-latest
     steps:
