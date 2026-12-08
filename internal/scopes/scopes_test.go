@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -592,5 +593,41 @@ func TestCodex_IndexingFailure_SingleHandlingLog(t *testing.T) {
 	}
 	if !strings.Contains(loggedErr.Error(), "sess-single-handling") {
 		t.Errorf("logged error %q does not contain session ID %q", loggedErr.Error(), "sess-single-handling")
+	}
+}
+
+// Lifted from RidgetopAi/backstory internal/project/identity_git_test.go L58-L76.
+// rawclaw: use an external common directory and an independent clone of the same commit.
+func TestProjectDirPredicateSeparateGitDir(t *testing.T) {
+	tmp := t.TempDir()
+	primary := filepath.Join(tmp, "primary", "shared")
+	linked := filepath.Join(tmp, "linked", "shared")
+	clone := filepath.Join(tmp, "independent", "shared")
+	runGit := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	metadata := filepath.Join(tmp, "metadata")
+	runGit("init", "--separate-git-dir", metadata, primary)
+	runGit("-C", primary, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "fixture")
+	// Lifted from git/git setup.c L2735-L2738.
+	// rawclaw: spell the linked worktree's path differently on a volume that accepts the alias.
+	linkedMetadata := metadata
+	alias := filepath.Join(tmp, "METADATA")
+	if _, err := os.Stat(alias); err == nil {
+		linkedMetadata = alias
+	}
+	runGit("--git-dir", linkedMetadata, "--work-tree", primary, "worktree", "add", "--detach", linked)
+	runGit("clone", "--shared", primary, clone)
+	for _, selected := range []string{primary, linked} {
+		matches := ProjectDirPredicate(selected)
+		if !matches(primary) || !matches(linked) {
+			t.Errorf("%s did not select both worktrees", selected)
+		}
+		if matches(clone) {
+			t.Errorf("%s selected the independent clone", selected)
+		}
 	}
 }

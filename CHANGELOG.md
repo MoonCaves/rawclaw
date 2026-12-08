@@ -13,6 +13,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- Project-scoped search and browse include linked worktrees when their shared Git metadata is stored outside the checkout.
+
 - Malformed `.git` pointers, invalid repository HEADs, and incomplete object or reference directories no longer assign unrelated transcripts to the same working project.
 
 - An empty ancestor `.git/` directory no longer combines unrelated workspaces in project-scoped search and browse.

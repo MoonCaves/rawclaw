@@ -8,6 +8,7 @@ package scopes
 import (
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -343,7 +344,10 @@ func FilterByPath(scope []view.Scope, include, exclude string) []view.Scope {
 // ProjectDirPredicate selects recorded directories in the same project.
 func ProjectDirPredicate(dir string) func(string) bool {
 	targetDir := paths.Realpath(paths.ExpandHome(dir))
-	gitRoot := paths.GitRoot(targetDir)
+	// Lifted from RidgetopAi/backstory internal/project/key.go L143-L152.
+	// rawclaw: obtain the common directory through standalone marker discovery.
+	commonDir := paths.GitCommonDir(targetDir)
+	commonInfo, commonErr := os.Stat(commonDir)
 
 	return func(cwd string) bool {
 		// AgentsView internal/db/worktree_candidates.go L430-L441
@@ -352,16 +356,20 @@ func ProjectDirPredicate(dir string) func(string) bool {
 			return false
 		}
 		scCWD := paths.Realpath(cwd)
-		matched := false
-		if gitRoot != "" {
-			if scGitRoot := paths.GitRoot(scCWD); scGitRoot != "" && scGitRoot == gitRoot {
-				matched = true
-			}
+		if scCWD == targetDir {
+			return true
 		}
-		if !matched && scCWD != "" && scCWD == targetDir {
-			matched = true
+		if commonDir == "" {
+			return false
 		}
-		return matched
+		// Lifted from golang/go src/cmd/go/internal/cfg/cfg.go L582-L590.
+		// rawclaw: reuse the target stat across candidates, as in os.Getwd.
+		candidateDir := paths.GitCommonDir(scCWD)
+		if candidateDir == commonDir {
+			return true
+		}
+		info, err := os.Stat(candidateDir)
+		return commonErr == nil && err == nil && os.SameFile(commonInfo, info)
 	}
 }
 

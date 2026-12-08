@@ -971,6 +971,13 @@ func TestGitCommonRootDirectoryWithSharedStorage(t *testing.T) {
 	if got := GitCommonRoot(checkout); got != Realpath(checkout) {
 		t.Fatalf("root %q, want checkout %q", got, checkout)
 	}
+	linked := filepath.Join(top, "linked")
+	addGitWorktree(t, checkout, linked)
+	for _, dir := range []string{checkout, linked} {
+		if got := GitCommonDir(dir); got != Realpath(common) {
+			t.Errorf("GitCommonDir(%q) = %q, want %q", dir, got, Realpath(common))
+		}
+	}
 }
 
 func TestGitCommonRootRejectsGitfileWithInvalidHEAD(t *testing.T) {

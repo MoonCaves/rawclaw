@@ -242,8 +242,25 @@ func TranscriptDirHasCWD(tdir string, match func(string) bool) bool {
 // resolving Git worktree pointers (where .git is a file containing "gitdir: ...")
 // to the parent repository root. Returns "" if dir is not inside a git repo.
 func GitCommonRoot(dir string) string {
-	if dir == "" {
+	root, _ := gitRoots(dir)
+	return root
+}
+
+// GitCommonDir returns the physical Git storage directory shared by all
+// worktrees of the repository enclosing dir, or "" outside a repository.
+// Lifted from RidgetopAi/backstory internal/project/git.go L24-L37.
+// rawclaw: return the validated physical common path from the existing marker walk.
+func GitCommonDir(dir string) string {
+	_, common := gitRoots(dir)
+	if common == "" {
 		return ""
+	}
+	return Realpath(common)
+}
+
+func gitRoots(dir string) (string, string) {
+	if dir == "" {
+		return "", ""
 	}
 	dir = Realpath(ExpandHome(dir))
 	curr := dir
@@ -251,9 +268,9 @@ func GitCommonRoot(dir string) string {
 		gitPath := filepath.Join(curr, ".git")
 		fi, err := os.Stat(gitPath)
 		if err == nil {
-			root := gitMarkerRoot(curr, gitPath, fi.IsDir())
+			root, common := gitMarkerRoots(curr, gitPath, fi.IsDir())
 			if root != "" || !fi.IsDir() {
-				return root
+				return root, common
 			}
 		}
 		parent := filepath.Dir(curr)
@@ -262,7 +279,7 @@ func GitCommonRoot(dir string) string {
 		}
 		curr = parent
 	}
-	return ""
+	return "", ""
 }
 
 // Mistral Vibe checks .git/HEAD before grouping an ancestor. Git also
@@ -305,23 +322,23 @@ func hasGitHEAD(gitDir string) bool {
 
 // A directory marker belongs to its checkout even when commondir moves
 // its objects and refs elsewhere. Linked worktree pointers share a root.
-func gitMarkerRoot(worktree, gitDir string, directory bool) string {
+func gitMarkerRoots(worktree, gitDir string, directory bool) (string, string) {
 	if !directory {
 		target, err := readGitPath(gitDir, "gitdir: ")
 		if err != nil {
-			return ""
+			return "", ""
 		}
 		gitDir = target
 	}
 	if !hasGitHEAD(gitDir) {
-		return ""
+		return "", ""
 	}
 	common, err := readGitPath(filepath.Join(gitDir, "commondir"), "")
 	switch {
 	case os.IsNotExist(err):
 		common = gitDir
 	case err != nil:
-		return ""
+		return "", ""
 	case !directory:
 		worktree = common
 		if filepath.Base(common) == ".git" {
@@ -329,9 +346,9 @@ func gitMarkerRoot(worktree, gitDir string, directory bool) string {
 		}
 	}
 	if !isDir(filepath.Join(common, "objects")) || !isDir(filepath.Join(common, "refs")) {
-		return ""
+		return "", ""
 	}
-	return worktree
+	return worktree, common
 }
 
 // Gitoxide's path files preserve spaces and strip only the terminating CR/LF.
