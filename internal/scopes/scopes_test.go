@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -592,5 +593,33 @@ func TestCodex_IndexingFailure_SingleHandlingLog(t *testing.T) {
 	}
 	if !strings.Contains(loggedErr.Error(), "sess-single-handling") {
 		t.Errorf("logged error %q does not contain session ID %q", loggedErr.Error(), "sess-single-handling")
+	}
+}
+
+// Lifted from RidgetopAi/backstory internal/project/key_test.go L25-L45.
+// rawclaw: use an external common directory and an independent clone of the same commit.
+func TestProjectDirPredicateSeparateGitDir(t *testing.T) {
+	tmp := t.TempDir()
+	primary := filepath.Join(tmp, "primary", "shared")
+	linked := filepath.Join(tmp, "linked", "shared")
+	clone := filepath.Join(tmp, "independent", "shared")
+	for _, args := range [][]string{
+		{"init", "--separate-git-dir", filepath.Join(tmp, "metadata"), primary},
+		{"-C", primary, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "fixture"},
+		{"-C", primary, "worktree", "add", "--detach", linked},
+		{"clone", "--no-local", primary, clone},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	for _, selected := range []string{primary, linked} {
+		matches := ProjectDirPredicate(selected)
+		if !matches(primary) || !matches(linked) {
+			t.Errorf("%s did not select both worktrees", selected)
+		}
+		if matches(clone) {
+			t.Errorf("%s selected the independent clone", selected)
+		}
 	}
 }
