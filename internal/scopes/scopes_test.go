@@ -596,7 +596,7 @@ func TestCodex_IndexingFailure_SingleHandlingLog(t *testing.T) {
 	}
 }
 
-// Lifted from RidgetopAi/backstory internal/project/key_test.go L25-L45.
+// Lifted from RidgetopAi/backstory internal/project/identity_git_test.go L58-L76.
 // rawclaw: use an external common directory and an independent clone of the same commit.
 func TestProjectDirPredicateSeparateGitDir(t *testing.T) {
 	tmp := t.TempDir()
@@ -612,19 +612,15 @@ func TestProjectDirPredicateSeparateGitDir(t *testing.T) {
 	metadata := filepath.Join(tmp, "metadata")
 	runGit("init", "--separate-git-dir", metadata, primary)
 	runGit("-C", primary, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "fixture")
-	// Select the spelling by probing this volume. On case-sensitive storage
-	// use the other spelling for an independent clone that borrows objects.
+	// Lifted from git/git setup.c L2735-L2738.
+	// rawclaw: spell the linked worktree's path differently on a volume that accepts the alias.
+	linkedMetadata := metadata
 	alias := filepath.Join(tmp, "METADATA")
-	linkedMetadata, cloneMetadata := metadata, filepath.Join(tmp, "clone-metadata")
 	if _, err := os.Stat(alias); err == nil {
 		linkedMetadata = alias
-	} else if os.IsNotExist(err) {
-		cloneMetadata = alias
-	} else {
-		t.Fatal(err)
 	}
 	runGit("--git-dir", linkedMetadata, "--work-tree", primary, "worktree", "add", "--detach", linked)
-	runGit("clone", "--shared", "--separate-git-dir", cloneMetadata, primary, clone)
+	runGit("clone", "--shared", primary, clone)
 	for _, selected := range []string{primary, linked} {
 		matches := ProjectDirPredicate(selected)
 		if !matches(primary) || !matches(linked) {

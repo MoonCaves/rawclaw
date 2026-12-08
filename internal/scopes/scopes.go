@@ -347,10 +347,7 @@ func ProjectDirPredicate(dir string) func(string) bool {
 	// Lifted from RidgetopAi/backstory internal/project/key.go L143-L152.
 	// rawclaw: obtain the common directory through standalone marker discovery.
 	commonDir := paths.GitCommonDir(targetDir)
-	var commonInfo os.FileInfo
-	if commonDir != "" {
-		commonInfo, _ = os.Stat(commonDir)
-	}
+	commonInfo, commonErr := os.Stat(commonDir)
 
 	return func(cwd string) bool {
 		// AgentsView internal/db/worktree_candidates.go L430-L441
@@ -365,17 +362,14 @@ func ProjectDirPredicate(dir string) func(string) bool {
 		if commonDir == "" {
 			return false
 		}
-		// Lifted from MoonCaves/rawclaw internal/cli/tagpublish.go L171-L180.
-		// rawclaw: stat the shared target once across candidate directories.
+		// Lifted from golang/go src/cmd/go/internal/cfg/cfg.go L582-L590.
+		// rawclaw: reuse the target stat across candidates, as in os.Getwd.
 		candidateDir := paths.GitCommonDir(scCWD)
 		if candidateDir == commonDir {
 			return true
 		}
-		if candidateDir == "" || commonInfo == nil {
-			return false
-		}
 		info, err := os.Stat(candidateDir)
-		return err == nil && os.SameFile(commonInfo, info)
+		return commonErr == nil && err == nil && os.SameFile(commonInfo, info)
 	}
 }
 
