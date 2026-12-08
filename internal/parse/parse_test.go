@@ -109,19 +109,35 @@ func TestExtractText(t *testing.T) {
 	}
 }
 
-func TestExtractText_BlockCapTruncation(t *testing.T) {
+func TestClaudeBlockStorageFidelity(t *testing.T) {
 	t.Parallel()
-	long := make([]byte, BlockCap+100)
-	for i := range long {
-		long[i] = 'x'
-	}
+	long := strings.Repeat("x", 9000)
 	obj := map[string]any{
-		"type":    "user",
-		"message": map[string]any{"content": string(long)},
+		"type": "assistant",
+		"message": map[string]any{"content": []any{
+			map[string]any{"type": "text", "text": long + " late_text_marker"},
+			map[string]any{"type": "thinking", "thinking": long + " late_thinking_marker"},
+			map[string]any{"type": "tool_use", "name": "Read", "input": map[string]any{"value": long + " late_input_marker"}},
+			map[string]any{"type": "tool_result", "content": long + " late_result_marker"},
+		}},
 	}
 	got := ExtractText(obj)
-	if len(got) != BlockCap {
-		t.Errorf("ExtractText() truncated len = %d, want %d", len(got), BlockCap)
+	for _, marker := range []string{"late_text_marker", "late_thinking_marker", "late_input_marker", "late_result_marker"} {
+		if !strings.Contains(got, marker) {
+			t.Errorf("ExtractText() omitted %q", marker)
+		}
+	}
+}
+
+func TestExtractText_MalformedClaudeBlocksAreSkipped(t *testing.T) {
+	t.Parallel()
+	got := ExtractText(map[string]any{"type": "assistant", "message": map[string]any{
+		"content": []any{nil, "not a block", map[string]any{"type": "text", "text": 42},
+			map[string]any{"type": "tool_result", "content": []any{nil, map[string]any{"text": 42}}},
+			map[string]any{"type": "thinking", "thinking": "survives"}},
+	}})
+	if got != "[THINKING] survives" {
+		t.Errorf("ExtractText() malformed blocks = %q, want %q", got, "[THINKING] survives")
 	}
 }
 
@@ -561,9 +577,6 @@ func TestCapRunes_MultibyteBoundary(t *testing.T) {
 
 func TestModuleConstants(t *testing.T) {
 	t.Parallel()
-	if BlockCap != 8000 || ToolInCap != 500 || ToolResCap != 1000 {
-		t.Errorf("caps drifted: BlockCap=%d ToolInCap=%d ToolResCap=%d", BlockCap, ToolInCap, ToolResCap)
-	}
 	want := []string{"user", "assistant", "summary", "system"}
 	if len(IndexableTypes) != len(want) {
 		t.Fatalf("IndexableTypes = %v, want %v", IndexableTypes, want)
