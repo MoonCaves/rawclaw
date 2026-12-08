@@ -13,6 +13,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- Claude transcript indexing preserves long text, thinking blocks, tool inputs, and tool results so searches can find terms past the previous cutoffs.
+
 - Project-scoped search and browse include linked worktrees when their shared Git metadata is stored outside the checkout.
 
 - Malformed `.git` pointers, invalid repository HEADs, and incomplete object or reference directories no longer assign unrelated transcripts to the same working project.

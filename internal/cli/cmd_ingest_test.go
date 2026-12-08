@@ -533,8 +533,8 @@ func TestIngestCmd_IndexesFreshSession_EndToEnd(t *testing.T) {
 
 	// Create Claude JSONL transcript
 	jsonlContent := strings.Join([]string{
-		`{"type":"user","message":{"role":"user","content":"How do I configure redis cache pool?"},"uuid":"u-101","timestamp":"2026-08-20T10:00:00Z"}`,
-		`{"type":"assistant","message":{"role":"assistant","content":"Configure redis with PoolSize and MinIdleConns."},"uuid":"u-102","timestamp":"2026-08-20T10:00:05Z"}`,
+		`{"type":"user","message":{"role":"user","content":"How do I configure redis cache pool?"},"uuid":"a1010000","timestamp":"2026-08-20T10:00:00Z"}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` + strings.Repeat("x", 9000) + ` late_text_search_marker"},{"type":"thinking","thinking":"` + strings.Repeat("y", 9000) + ` late_thinking_search_marker"},{"type":"tool_use","name":"Read","input":{"value":"` + strings.Repeat("z", 900) + ` late_input_search_marker"}},{"type":"tool_result","content":"` + strings.Repeat("r", 1500) + ` late_result_search_marker"}]},"uuid":"a1020000","timestamp":"2026-08-20T10:00:05Z"}`,
 	}, "\n") + "\n"
 
 	if err := os.WriteFile(transPath, []byte(jsonlContent), 0o644); err != nil {
@@ -596,6 +596,7 @@ func TestIngestCmd_IndexesFreshSession_EndToEnd(t *testing.T) {
 			SessionID string `json:"session_id"`
 			Role      string `json:"role"`
 			Snippet   string `json:"snippet"`
+			ReadRef   string `json:"read_ref"`
 		} `json:"results"`
 	}
 	if err := json.Unmarshal([]byte(searchOut), &sRes); err != nil {
@@ -604,8 +605,139 @@ func TestIngestCmd_IndexesFreshSession_EndToEnd(t *testing.T) {
 	if len(sRes.Results) == 0 {
 		t.Fatalf("expected search results, got 0; search output: %s", searchOut)
 	}
-	if sRes.Results[0].SessionID != sessionID {
-		t.Errorf("hit session_id = %q, want %q", sRes.Results[0].SessionID, sessionID)
+	for _, marker := range []string{"late_text_search_marker", "late_thinking_search_marker", "late_input_search_marker", "late_result_search_marker"} {
+		searchOut, err = runCmd(t, NewRootCmd(BuildInfo{}), "", "--json", "--include-tools", marker)
+		if err != nil {
+			t.Fatalf("search for %q failed: %v, out: %s", marker, err, searchOut)
+		}
+		if err := json.Unmarshal([]byte(searchOut), &sRes); err != nil {
+			t.Fatalf("unmarshal search for %q: %v", marker, err)
+		}
+		if len(sRes.Results) == 0 || sRes.Results[0].SessionID != sessionID {
+			t.Fatalf("search for %q did not find %s: %s", marker, sessionID, searchOut)
+		}
+		readOut, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "read", sRes.Results[0].ReadRef, "--with", "tools,thinking")
+		if err != nil {
+			t.Fatalf("read %q failed: %v, out: %s", sRes.Results[0].ReadRef, err, readOut)
+		}
+		if !strings.Contains(readOut, marker) {
+			t.Errorf("read %q omitted marker %q", sRes.Results[0].ReadRef, marker)
+		}
+	}
+}
+
+func TestIngestCmd_WarmClaudeBrowseRebuildPreservesLateContentAndReadRef(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("HOME", cfg)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(cfg, ".claude"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(cfg, ".local", "share"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(cfg, ".cache"))
+	t.Setenv("RAWCLAW_CATALOG_DIR", filepath.Join(cfg, ".local", "share", "rawclaw", "catalog"))
+	t.Setenv("RAWCLAW_BACKGROUND_INGEST", "off")
+
+	sessionID := "29800001-0000-0000-0000-000000000001"
+	projectDir := filepath.Join(cfg, ".claude", "projects", "my-project")
+	transPath := filepath.Join(projectDir, sessionID+".jsonl")
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	transcript := strings.Join([]string{
+		`{"type":"user","message":{"role":"user","content":"ordinary recovery anchor"},"uuid":"a2980000","timestamp":"2026-08-20T10:00:00Z"}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` + strings.Repeat("x", 9000) + ` warm_recovery_late_marker"}]},"uuid":"a2980001","timestamp":"2026-08-20T10:00:05Z"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(transPath, []byte(transcript), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Build a warm index from the user anchor before the forced refresh.
+	searchOut, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "--reindex", "--json", "ordinary recovery anchor")
+	if err != nil {
+		t.Fatalf("initial search failed: %v, out: %s", err, searchOut)
+	}
+	var result struct {
+		Results []struct {
+			SessionID string `json:"session_id"`
+			ReadRef   string `json:"read_ref"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(searchOut), &result); err != nil {
+		t.Fatalf("unmarshal initial search: %v, out: %s", err, searchOut)
+	}
+	if len(result.Results) == 0 || result.Results[0].SessionID != sessionID {
+		t.Fatalf("initial search missed synthetic session: %s", searchOut)
+	}
+	searchOut, err = runCmd(t, NewRootCmd(BuildInfo{}), "", "--json", "warm_recovery_late_marker")
+	if err != nil {
+		t.Fatalf("initial late-marker search failed: %v, out: %s", err, searchOut)
+	}
+	if err := json.Unmarshal([]byte(searchOut), &result); err != nil {
+		t.Fatalf("unmarshal initial late-marker search: %v, out: %s", err, searchOut)
+	}
+	if len(result.Results) == 0 || result.Results[0].SessionID != sessionID {
+		t.Fatalf("initial late-marker search missed synthetic session: %s", searchOut)
+	}
+	oldReadRef := result.Results[0].ReadRef
+
+	// Model the warm legacy state by clipping the indexed assistant row in both
+	// stores while leaving the raw synthetic transcript intact.
+	for _, dbPath := range []string{index.DBPath(projectDir), index.ConsolidatedPath()} {
+		con, err := store.ConnectRW(dbPath)
+		if err != nil {
+			t.Fatalf("open synthetic index %q: %v", dbPath, err)
+		}
+		res, err := con.Exec("UPDATE messages SET content=? WHERE session_id=? AND uuid=?",
+			strings.Repeat("x", 9000), sessionID, "a2980001")
+		if err != nil {
+			_ = con.Close()
+			t.Fatalf("clip synthetic indexed row in %q: %v", dbPath, err)
+		}
+		updated, err := res.RowsAffected()
+		closeErr := con.Close()
+		if err != nil || updated != 1 || closeErr != nil {
+			t.Fatalf("clip synthetic indexed row in %q: updated=%d err=%v close=%v", dbPath, updated, err, closeErr)
+		}
+	}
+	searchOut, err = runCmd(t, NewRootCmd(BuildInfo{}), "", "--json", "warm_recovery_late_marker")
+	if err != nil {
+		t.Fatalf("search clipped synthetic row failed: %v, out: %s", err, searchOut)
+	}
+	if err := json.Unmarshal([]byte(searchOut), &result); err != nil {
+		t.Fatalf("unmarshal clipped-row search: %v, out: %s", err, searchOut)
+	}
+	if len(result.Results) != 0 {
+		t.Fatalf("clipped synthetic row still matched late marker: %s", searchOut)
+	}
+
+	// Force an all-Claude browse to refresh source indexes, then rebuild the
+	// consolidated store from them, matching the warm recovery sequence.
+	browseOut, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "--all", "--source", "claude", "--reindex")
+	if err != nil {
+		t.Fatalf("forced Claude browse failed: %v, out: %s", err, browseOut)
+	}
+	if !strings.Contains(browseOut, sessionID[:8]) {
+		t.Fatalf("forced Claude browse omitted synthetic session: %s", browseOut)
+	}
+	consolidateOut, err := runCmd(t, newConsolidateCmd(), "", "--rebuild")
+	if err != nil {
+		t.Fatalf("consolidate --rebuild failed: %v, out: %s", err, consolidateOut)
+	}
+
+	searchOut, err = runCmd(t, NewRootCmd(BuildInfo{}), "", "--json", "warm_recovery_late_marker")
+	if err != nil {
+		t.Fatalf("ordinary search after rebuild failed: %v, out: %s", err, searchOut)
+	}
+	if err := json.Unmarshal([]byte(searchOut), &result); err != nil {
+		t.Fatalf("unmarshal post-rebuild search: %v, out: %s", err, searchOut)
+	}
+	if len(result.Results) == 0 || result.Results[0].SessionID != sessionID || result.Results[0].ReadRef != oldReadRef {
+		t.Fatalf("post-rebuild search lost synthetic session or stable read ref %q: %s", oldReadRef, searchOut)
+	}
+	readOut, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "read", oldReadRef)
+	if err != nil {
+		t.Fatalf("read old ref %q after rebuild failed: %v, out: %s", oldReadRef, err, readOut)
+	}
+	if !strings.Contains(readOut, "warm_recovery_late_marker") {
+		t.Fatalf("read old ref %q omitted late marker: %s", oldReadRef, readOut)
 	}
 }
 

@@ -42,13 +42,6 @@ func StreamJSONLLines(r io.Reader, fn func([]byte) error) (offset int64, pending
 	}
 }
 
-// Per-block / per-tool character ceilings.
-const (
-	BlockCap   = 8000 // per-block char ceiling (recall > leanness for a rare dig)
-	ToolInCap  = 500
-	ToolResCap = 1000
-)
-
 // IndexableTypes is the set of transcript record types that get indexed.
 var IndexableTypes = []string{"user", "assistant", "summary", "system"}
 
@@ -74,12 +67,12 @@ func ExtractText(obj map[string]any) string {
 
 	if t == "summary" {
 		if s, ok := obj["summary"].(string); ok {
-			return "[SUMMARY] " + capRunes(s, BlockCap)
+			return "[SUMMARY] " + s
 		}
 	}
 	if t == "system" {
 		if s, ok := obj["content"].(string); ok {
-			return "[SYSTEM] " + capRunes(s, BlockCap)
+			return "[SYSTEM] " + s
 		}
 	}
 
@@ -91,14 +84,14 @@ func ExtractText(obj map[string]any) string {
 			if label == "" {
 				label = "MISC"
 			}
-			return "[" + strings.ToUpper(label) + "] " + capRunes(c, BlockCap)
+			return "[" + strings.ToUpper(label) + "] " + c
 		}
 		return ""
 	}
 
 	// message.content may be a plain string.
 	if c, ok := msg["content"].(string); ok {
-		return capRunes(c, BlockCap)
+		return c
 	}
 
 	// message.content may be a list of typed blocks.
@@ -131,11 +124,11 @@ func appendBlock(parts []string, b map[string]any) []string {
 	switch bt {
 	case "text":
 		if s, ok := b["text"].(string); ok {
-			parts = append(parts, capRunes(s, BlockCap))
+			parts = append(parts, s)
 		}
 	case "thinking":
 		if s, ok := b["thinking"].(string); ok {
-			parts = append(parts, "[THINKING] "+capRunes(s, BlockCap))
+			parts = append(parts, "[THINKING] "+s)
 		}
 	case "tool_use":
 		name := "?"
@@ -146,7 +139,7 @@ func appendBlock(parts []string, b map[string]any) []string {
 		if input == nil {
 			input = map[string]any{}
 		}
-		parts = append(parts, "[TOOL:"+name+"] "+capRunes(jsonDump(input), ToolInCap))
+		parts = append(parts, "[TOOL:"+name+"] "+jsonDump(input))
 	case "tool_result":
 		parts = appendToolResult(parts, b["content"])
 	}
@@ -158,7 +151,7 @@ func appendBlock(parts []string, b map[string]any) []string {
 // string.
 func appendToolResult(parts []string, content any) []string {
 	if s, ok := content.(string); ok {
-		return append(parts, "[TOOL_RESULT] "+capRunes(s, ToolResCap))
+		return append(parts, "[TOOL_RESULT] "+s)
 	}
 	list, ok := content.([]any)
 	if !ok {
@@ -167,7 +160,7 @@ func appendToolResult(parts []string, content any) []string {
 	for _, raw := range list {
 		if x, ok := raw.(map[string]any); ok {
 			if s, ok := x["text"].(string); ok {
-				parts = append(parts, "[TOOL_RESULT] "+capRunes(s, ToolResCap))
+				parts = append(parts, "[TOOL_RESULT] "+s)
 			}
 		}
 	}
@@ -176,9 +169,8 @@ func appendToolResult(parts []string, content any) []string {
 
 // jsonDump renders a decoded JSON value for the tool-input haystack with a space
 // after every ':' and ',' separator. Go's encoder emits no separator spaces, so we
-// re-insert them with a structural pass that skips string literals. Two properties
-// are accepted for this haystack text (capped to ToolInCap, used only for
-// matching): object keys come out sorted, and non-ASCII runes are kept as UTF-8
+// re-insert them with a structural pass that skips string literals. Object keys
+// come out sorted, and non-ASCII runes are kept as UTF-8
 // rather than escaped to \uXXXX.
 func jsonDump(v any) string {
 	var buf bytes.Buffer

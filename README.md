@@ -29,6 +29,8 @@ rawclaw "where did we land on auth"
 
 Claude Code removes conversation files older than ~30 days (`cleanupPeriodDays`). RawClaw keeps its own copy: sessions stay searchable and readable after the original file is gone. Results mark them `source file gone — retained history`, and `rawclaw delete` removes them for good.
 
+Newly indexed Claude turns keep the full text of messages, thinking blocks, tool inputs, and tool results. If an older index clipped a turn, recovering the missing text requires a complete transcript copy.
+
 Want RawClaw to track your Claude Code retention setting instead? Set `RAWCLAW_RETENTION=mirror` and sessions drop when their source file does.
 
 ## Setup: let your agents discover it
