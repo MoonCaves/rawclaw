@@ -8,6 +8,7 @@ package scopes
 import (
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -346,6 +347,10 @@ func ProjectDirPredicate(dir string) func(string) bool {
 	// Lifted from RidgetopAi/backstory internal/project/key.go L143-L152.
 	// rawclaw: obtain the common directory through standalone marker discovery.
 	commonDir := paths.GitCommonDir(targetDir)
+	var commonInfo os.FileInfo
+	if commonDir != "" {
+		commonInfo, _ = os.Stat(commonDir)
+	}
 
 	return func(cwd string) bool {
 		// AgentsView internal/db/worktree_candidates.go L430-L441
@@ -354,14 +359,23 @@ func ProjectDirPredicate(dir string) func(string) bool {
 			return false
 		}
 		scCWD := paths.Realpath(cwd)
-		matched := false
-		if commonDir != "" && paths.GitCommonDir(scCWD) == commonDir {
-			matched = true
+		if scCWD == targetDir {
+			return true
 		}
-		if !matched && scCWD != "" && scCWD == targetDir {
-			matched = true
+		if commonDir == "" {
+			return false
 		}
-		return matched
+		// Lifted from MoonCaves/rawclaw internal/cli/tagpublish.go L171-L180.
+		// rawclaw: stat the shared target once across candidate directories.
+		candidateDir := paths.GitCommonDir(scCWD)
+		if candidateDir == commonDir {
+			return true
+		}
+		if candidateDir == "" || commonInfo == nil {
+			return false
+		}
+		info, err := os.Stat(candidateDir)
+		return err == nil && os.SameFile(commonInfo, info)
 	}
 }
 

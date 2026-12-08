@@ -603,16 +603,28 @@ func TestProjectDirPredicateSeparateGitDir(t *testing.T) {
 	primary := filepath.Join(tmp, "primary", "shared")
 	linked := filepath.Join(tmp, "linked", "shared")
 	clone := filepath.Join(tmp, "independent", "shared")
-	for _, args := range [][]string{
-		{"init", "--separate-git-dir", filepath.Join(tmp, "metadata"), primary},
-		{"-C", primary, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "fixture"},
-		{"-C", primary, "worktree", "add", "--detach", linked},
-		{"clone", "--no-local", primary, clone},
-	} {
+	runGit := func(args ...string) {
+		t.Helper()
 		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}
+	metadata := filepath.Join(tmp, "metadata")
+	runGit("init", "--separate-git-dir", metadata, primary)
+	runGit("-C", primary, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "fixture")
+	// Select the spelling by probing this volume. On case-sensitive storage
+	// use the other spelling for an independent clone that borrows objects.
+	alias := filepath.Join(tmp, "METADATA")
+	linkedMetadata, cloneMetadata := metadata, filepath.Join(tmp, "clone-metadata")
+	if _, err := os.Stat(alias); err == nil {
+		linkedMetadata = alias
+	} else if os.IsNotExist(err) {
+		cloneMetadata = alias
+	} else {
+		t.Fatal(err)
+	}
+	runGit("--git-dir", linkedMetadata, "--work-tree", primary, "worktree", "add", "--detach", linked)
+	runGit("clone", "--shared", "--separate-git-dir", cloneMetadata, primary, clone)
 	for _, selected := range []string{primary, linked} {
 		matches := ProjectDirPredicate(selected)
 		if !matches(primary) || !matches(linked) {
