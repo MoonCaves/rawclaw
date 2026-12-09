@@ -19,6 +19,7 @@ func overduePush(last time.Time) error {
 	return nil
 }
 
+// Like Git maintenance, report the prior run at startup.
 // Write before touching the network so even a timed-out clone leaves a receipt.
 func warnOverduePush(w io.Writer, a *archive.Archive) {
 	if err := overduePush(a.LastPush()); err != nil {
@@ -26,6 +27,8 @@ func warnOverduePush(w io.Writer, a *archive.Archive) {
 	}
 }
 
+// Homebrew doctor reports unhealthy checks by exit status. For this check,
+// check_file_age supplies the marker age, missing-file and stdout conventions.
 func newDoctorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:           "doctor",

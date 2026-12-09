@@ -200,7 +200,7 @@ func newArchivePushCmd() *cobra.Command {
 				// Transcripts it hasn't seen are caught by the next sync —
 				// a clean no-op, not a failure.
 				fmt.Fprintln(out, "Archive push skipped: another rawclaw sync is running on this machine; re-run to push anything it misses.")
-				return overduePush(a.LastPush())
+				return nil
 			}
 			if err != nil {
 				return fmt.Errorf("archive push: %w", err)

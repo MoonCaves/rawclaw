@@ -14,7 +14,7 @@ import (
 func TestDoctorLostArchiveClone(t *testing.T) {
 	f := archivetest.Setup(t, "")
 	stamp := filepath.Join(filepath.Dir(f.Archive.ClonePath()), "last-push")
-	old := time.Now().Add(-7 * time.Hour)
+	old := time.Now().Add(-timerPushWindow - time.Second)
 	if err := os.Chtimes(stamp, old, old); err != nil {
 		t.Fatal(err)
 	}

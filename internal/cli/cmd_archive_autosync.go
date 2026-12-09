@@ -61,7 +61,6 @@ func runAutosyncChild(ctx context.Context, w io.Writer) error {
 	switch {
 	case errors.Is(err, archive.ErrBusy):
 		autosyncLogLine(w, "push: skipped (%v)", err)
-		failed = overduePush(a.LastPush())
 	case err != nil:
 		autosyncLogLine(w, "push: %v", err)
 		failed = err
