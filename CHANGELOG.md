@@ -6,7 +6,7 @@ All notable changes to RawClaw are documented in this file.
 
 ### Added
 
-- Added an offline `rawclaw doctor` check for archive push health. Scheduled pushes and autosyncs now report a gap of over six hours before attempting recovery.
+- Added an offline `rawclaw doctor` check for the selected archive’s last completed local push check. Scheduled pushes and autosyncs report missing or overdue checks before attempting recovery.
 
 - Search prints an actionable hint on stderr when this machine’s last successful archive push is over a day old.
 

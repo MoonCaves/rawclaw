@@ -2,6 +2,7 @@ package archive
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -89,7 +90,7 @@ func (a *Archive) PushLocal(ctx context.Context) (PushReport, error) {
 			// sync, so the stamp advances. Without this, an idle-but-healthy
 			// machine's own sync record ages into "overdue" for lack of new
 			// transcripts, indistinguishable from a dead sync loop.
-			stampPush()
+			a.stampPush()
 			return rep, nil
 		}
 		retries, err := a.pushWithRetry(ctx)
@@ -98,7 +99,7 @@ func (a *Archive) PushLocal(ctx context.Context) (PushReport, error) {
 			return rep, err
 		}
 		rep.Pushed = true
-		stampPush()
+		a.stampPush()
 		return rep, nil
 	}
 	if err := a.commit(ctx, fmt.Sprintf("%s: sync transcripts", a.cfg.Name)); err != nil {
@@ -112,7 +113,7 @@ func (a *Archive) PushLocal(ctx context.Context) (PushReport, error) {
 		return rep, err
 	}
 	rep.Pushed = true
-	stampPush()
+	a.stampPush()
 	return rep, nil
 }
 
@@ -586,19 +587,16 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// pushStampPath is <state-dir>/archive/last-push — the last-successful-push-
-// SYNC record: it advances on every PushLocal that either pushed or verified
-// the remote already has everything, so it means "the sync loop works", not
-// "new content shipped". Like the pull stamp, its MTIME is the record (the
-// body stays empty).
-func pushStampPath() string {
-	return filepath.Join(store.CacheDir(), "archive", "last-push")
+// Keep each sender's check outside the rebuildable clone. As in Go's
+// codehost.WorkDir, a digest keeps repository URLs out of filesystem paths.
+func (a *Archive) pushStampPath() string {
+	key := a.cfg.Remote + "\x00" + a.cfg.Name
+	return filepath.Join(store.CacheDir(), "archive", "push-checks", fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
 }
 
-// stampPush records a successful push sync by (re)writing the stamp file.
-// Best-effort: a failed stamp only under-reports `archive status`.
-func stampPush() {
-	p := pushStampPath()
+// stampPush records a completed check, including a local up-to-date result.
+func (a *Archive) stampPush() {
+	p := a.pushStampPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return
 	}

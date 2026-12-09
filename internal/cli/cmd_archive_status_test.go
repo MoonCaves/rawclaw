@@ -81,7 +81,7 @@ func TestArchiveStatusCmd_HonestFreshnessWording(t *testing.T) {
 
 	// Age this machine's own sync stamp far beyond the window: the ONLY
 	// warning status may raise, because it is first-hand local knowledge.
-	stamp := filepath.Join(home, ".cache", "session-search", "archive", "last-push")
+	stamp := onlyPushCheckStamp(t)
 	old := time.Now().Add(-48 * time.Hour)
 	if err := os.Chtimes(stamp, old, old); err != nil {
 		t.Fatal(err)

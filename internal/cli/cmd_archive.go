@@ -192,7 +192,7 @@ func newArchivePushCmd() *cobra.Command {
 				return nil
 			}
 			a.SetTagExporter(localTagExporter()) // ride this machine's tags along
-			warnOverduePush(out, a)
+			warnPushCheck(out, a)
 			rep, err := a.PushLocal(cmd.Context())
 			if errors.Is(err, archive.ErrBusy) {
 				// Waited the lock's grace window and a sibling process still

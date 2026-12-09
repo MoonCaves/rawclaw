@@ -24,7 +24,7 @@ type StatusReport struct {
 	Remote       string          // configured remote URL
 	Clone        string          // local clone path
 	CloneOK      bool            // a COMPLETED clone exists (sentinel present — ensureClone's own predicate)
-	LastPush     time.Time       // last successful push sync from this machine, incl. verified no-ops (zero = never)
+	LastPush     time.Time       // last completed local push check for this sender, including offline no-ops (zero = never)
 	LastPull     time.Time       // last successful pull on this machine (zero = never)
 	PushOverdue  bool            // a recorded push sync exists but is older than the window (never ≠ overdue)
 	PullOverdue  bool            // a recorded pull exists but is older than the window (never ≠ overdue)
@@ -79,10 +79,10 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 	return st, nil
 }
 
-// LastPush returns the last successful local push, including verified no-ops.
-func (a *Archive) LastPush() time.Time { return stampTime(pushStampPath()) }
+// LastPush returns the selected sender’s last completed local push check.
+func (a *Archive) LastPush() time.Time { return stampTime(a.pushStampPath()) }
 
-// PushOverdue checks only this sender's recorded last successful push.
+// PushOverdue checks only this sender's last completed local push check.
 func (a *Archive) PushOverdue() bool {
 	return overdueAt(a.LastPush(), time.Now())
 }
