@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -12,21 +13,21 @@ import (
 // policy: 2026-12-09 six hourly intervals per issue 305; see docs/design/decision-references.md#hourly-archive-push-health.
 const timerPushWindow = 6 * time.Hour
 
-func pushCheckFinding(last time.Time) string {
+func checkPush(last time.Time) error {
 	if last.IsZero() {
-		return "No check recorded yet for this archive. Run rawclaw archive push"
+		return errors.New("No check recorded yet for this archive. Run rawclaw archive push")
 	}
 	if time.Since(last) > timerPushWindow {
-		return fmt.Sprintf("archive push check overdue: last completed local check was %s (over %s ago). Run rawclaw archive push --timeout 0", stampLabel(last), timerPushWindow)
+		return fmt.Errorf("archive push check overdue: last completed local check was %s (over %s ago). Run rawclaw archive push --timeout 0", stampLabel(last), timerPushWindow)
 	}
-	return ""
+	return nil
 }
 
 // Like Git maintenance, report the prior run at startup.
 // Write before touching the network so even a timed-out clone leaves a receipt.
 func warnPushCheck(w io.Writer, a *archive.Archive) {
-	if finding := pushCheckFinding(a.LastPush()); finding != "" {
-		fmt.Fprintln(w, finding)
+	if err := checkPush(a.LastPush()); err != nil {
+		fmt.Fprintln(w, err)
 	}
 }
 
@@ -51,8 +52,8 @@ func newDoctorCmd() *cobra.Command {
 				return nil
 			}
 			last := a.LastPush()
-			if finding := pushCheckFinding(last); finding != "" {
-				fmt.Fprintln(out, finding)
+			if err := checkPush(last); err != nil {
+				fmt.Fprintln(out, err)
 				return ExitError{Code: 1}
 			}
 			fmt.Fprintf(out, "Last completed local push check: %s\n", stampLabel(last))
