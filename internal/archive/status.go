@@ -79,6 +79,11 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 	return st, nil
 }
 
+// PushOverdue checks only this sender's recorded last successful push.
+func (a *Archive) PushOverdue() bool {
+	return overdueAt(stampTime(pushStampPath()), time.Now())
+}
+
 // overdueAt reports whether a recorded own-sync stamp is older than the
 // shared window. A zero stamp is NOT overdue: "never" is its own honest
 // state (a machine that never pulled isn't a broken sync loop).

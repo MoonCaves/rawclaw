@@ -527,7 +527,9 @@ func runRoot(cmd *cobra.Command, o *Options, args []string) error {
 	}
 	// Results are already printed; the sync-on-invoke trigger fires last so
 	// the search never waits on it (and a failed search never syncs).
-	maybeAutosync()
+	if a := maybeAutosync(); a != nil && a.PushOverdue() {
+		fmt.Fprintln(cmd.ErrOrStderr(), "hint: This machine's archive push is overdue. Recent sessions may be missing on other machines. Run rawclaw archive status.")
+	}
 	return nil
 }
 
