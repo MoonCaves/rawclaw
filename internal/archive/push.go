@@ -593,8 +593,8 @@ func isDir(path string) bool {
 // this sender can publish.
 func PushCheckPath(remote, sender string) string {
 	repositoryID := fmt.Sprintf("%x", sha256.Sum256([]byte(remote)))
-	selectionID := fmt.Sprintf("%x", sha256.Sum256([]byte(sender)))
-	return filepath.Join(store.CacheDir(), "archive", "checks", repositoryID, "push", selectionID)
+	selectionID := fmt.Sprintf("%x", sha256.Sum256([]byte("--name "+sender)))
+	return filepath.Join(store.CacheDir(), "archive", "checks", repositoryID, "archives", selectionID)
 }
 
 // stampPush records a completed check, including a local up-to-date result.
