@@ -587,14 +587,13 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// PushCheckPath returns the selected repository's push-check record for a sender.
-// Like borgmatic's check times, the record belongs to a repository, check type
-// and archive selection. The configured machine directory selects the archives
-// this sender can publish. Use borgmatic’s match-archives selection encoding.
+// PushCheckPath returns a sender's last-push record in one repository.
+// Hash the configured Git remote and sender verbatim. This keeps remote URLs
+// out of paths and distinguishes historical names even on case-insensitive disks.
 func PushCheckPath(remote, sender string) string {
 	repositoryID := fmt.Sprintf("%x", sha256.Sum256([]byte(remote)))
-	selectionID := fmt.Sprintf("%x", sha256.Sum256([]byte("--match-archives "+sender)))
-	return filepath.Join(store.CacheDir(), "archive", "checks", repositoryID, "archives", selectionID)
+	senderID := fmt.Sprintf("%x", sha256.Sum256([]byte(sender)))
+	return filepath.Join(store.CacheDir(), "archive", repositoryID, senderID, "last-push")
 }
 
 // stampPush records a completed check, including a local up-to-date result.
