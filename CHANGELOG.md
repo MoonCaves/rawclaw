@@ -6,6 +6,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Added
 
+- Added an offline `rawclaw doctor` check for archive push health. Scheduled pushes and autosyncs now report a gap of over six hours before attempting recovery.
+
 - Search prints an actionable hint on stderr when this machine’s last successful archive push is over a day old.
 
 - Bulk Claude ingestion reads the workspace recorded by each transcript in a mixed project folder. Rerunning ingestion also corrects a stale cached workspace for an unchanged transcript.

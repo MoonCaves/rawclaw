@@ -48,7 +48,7 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 	st := StatusReport{
 		Remote:   a.cfg.Remote,
 		Clone:    a.clone,
-		LastPush: stampTime(pushStampPath()),
+		LastPush: a.LastPush(),
 		LastPull: stampTime(pullStampPath()),
 	}
 	now := time.Now()
@@ -79,9 +79,12 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 	return st, nil
 }
 
+// LastPush returns the last successful local push, including verified no-ops.
+func (a *Archive) LastPush() time.Time { return stampTime(pushStampPath()) }
+
 // PushOverdue checks only this sender's recorded last successful push.
 func (a *Archive) PushOverdue() bool {
-	return overdueAt(stampTime(pushStampPath()), time.Now())
+	return overdueAt(a.LastPush(), time.Now())
 }
 
 // overdueAt reports whether a recorded own-sync stamp is older than the

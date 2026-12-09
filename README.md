@@ -222,6 +222,11 @@ If this machine’s last successful archive push was over a day ago, search prin
 
 **Staying current is automatic.** Once the archive is configured, ordinary usage keeps it fresh: after a search/read/outline prints its results, rawclaw fires a *detached* background sync (push + throttled pull) — your command never waits on the network, a hung push can never hold a tool call open, and a burst of searches starts at most one sync per five-minute window. Further searches skip the launch while the previous background sync is still running. Receipts land in `archive/autosync.log` under the state dir; set `RAWCLAW_ARCHIVE_AUTOSYNC=off` to disable the background sync, or `RAWCLAW_ARCHIVE=off` to switch the whole archive feature off (searches go local-only, nothing syncs) without touching its config. For machines that mostly run agents rather than searches, `rawclaw archive enable-timer` installs an hourly `archive push` under your user account (a launchd agent on macOS, a systemd user timer on Linux) — never wired silently, and `--eject` removes exactly what was added. Two rawclaw processes syncing at once (timer + search, two shells) is safe: a machine-wide lock serializes them, and the loser skips cleanly.
 
+Run `rawclaw doctor` to check this machine’s last successful archive push without contacting the remote. It exits nonzero if a configured archive has never recorded a push or its last success was over six hours ago. Both timer pushes and background syncs print an overdue warning before contacting Git, so a failed clone leaves the warning in the timer or autosync log. A successful retry clears the warning.
+
+If an older hourly timer still passes `--timeout 15m`, rerun `rawclaw archive enable-timer` to replace its registration. For a custom scheduler, use `--timeout 0` on its archive command. This lets a large first clone finish under Git’s existing transport safeguards. Archive folder names may differ from hostnames. Discovery identifies a machine by the stable ID in its manifest.
+
+
 > **The remote MUST be a private repository.** Transcripts contain whatever you and your agents pasted into sessions — API keys, tokens, private code. RawClaw prints this warning at `archive init` and cannot verify a host's visibility settings for you.
 
 ### Live peek — what is that machine's agent doing *right now*?

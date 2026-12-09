@@ -192,6 +192,7 @@ func newArchivePushCmd() *cobra.Command {
 				return nil
 			}
 			a.SetTagExporter(localTagExporter()) // ride this machine's tags along
+			warnOverduePush(out, a)
 			rep, err := a.PushLocal(cmd.Context())
 			if errors.Is(err, archive.ErrBusy) {
 				// Waited the lock's grace window and a sibling process still
@@ -199,7 +200,7 @@ func newArchivePushCmd() *cobra.Command {
 				// Transcripts it hasn't seen are caught by the next sync —
 				// a clean no-op, not a failure.
 				fmt.Fprintln(out, "Archive push skipped: another rawclaw sync is running on this machine; re-run to push anything it misses.")
-				return nil
+				return overduePush(a.LastPush())
 			}
 			if err != nil {
 				return fmt.Errorf("archive push: %w", err)

@@ -55,11 +55,13 @@ func runAutosyncChild(ctx context.Context, w io.Writer) error {
 	}
 	a.SetTagExporter(localTagExporter()) // ride this machine's tags along
 
+	warnOverduePush(w, a)
 	var failed error
 	rep, err := a.PushLocal(ctx)
 	switch {
 	case errors.Is(err, archive.ErrBusy):
 		autosyncLogLine(w, "push: skipped (%v)", err)
+		failed = overduePush(a.LastPush())
 	case err != nil:
 		autosyncLogLine(w, "push: %v", err)
 		failed = err
