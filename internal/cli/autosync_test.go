@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoonCaves/rawclaw/internal/archive"
 	"github.com/MoonCaves/rawclaw/internal/archive/archivetest"
 )
 
@@ -288,9 +289,9 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 }
 
 func TestSearchOverdueSenderAdvice(t *testing.T) {
-	archivetest.Setup(t, "")
+	f := archivetest.Setup(t, "")
 	countSpawns(t)
-	stamp := onlyPushCheckStamp(t)
+	stamp := archive.PushCheckPath(f.Bare, archivetest.LocalName)
 	now := time.Now()
 	for _, tc := range []struct {
 		name, archive, autosync string

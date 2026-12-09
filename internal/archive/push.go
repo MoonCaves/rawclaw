@@ -587,16 +587,17 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// Keep each sender's check outside the rebuildable clone. As in Go's
-// codehost.WorkDir, a digest keeps repository URLs out of filesystem paths.
-func (a *Archive) pushStampPath() string {
-	key := a.cfg.Remote + "\x00" + a.cfg.Name
-	return filepath.Join(store.CacheDir(), "archive", "push-checks", fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
+// PushCheckPath returns the local check record for a sender in one archive.
+// Each component is hashed so remote URLs and sender names stay out of paths.
+func PushCheckPath(remote, sender string) string {
+	return filepath.Join(store.CacheDir(), "archive", "push-checks",
+		fmt.Sprintf("%x", sha256.Sum256([]byte(remote))),
+		fmt.Sprintf("%x", sha256.Sum256([]byte(sender))))
 }
 
 // stampPush records a completed check, including a local up-to-date result.
 func (a *Archive) stampPush() {
-	p := a.pushStampPath()
+	p := PushCheckPath(a.Remote(), a.Name())
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return
 	}

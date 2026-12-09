@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoonCaves/rawclaw/internal/archive"
 	"github.com/MoonCaves/rawclaw/internal/archive/archivetest"
 	"github.com/MoonCaves/rawclaw/internal/store"
 )
@@ -14,7 +15,7 @@ import (
 // Exercise the timer failure and recovery with a real, disposable archive.
 func TestDoctorLostArchiveClone(t *testing.T) {
 	f := archivetest.Setup(t, "")
-	stamp := onlyPushCheckStamp(t)
+	stamp := archive.PushCheckPath(f.Bare, archivetest.LocalName)
 	old := time.Now().Add(-timerPushWindow - time.Second)
 	if err := os.Chtimes(stamp, old, old); err != nil {
 		t.Fatal(err)
@@ -64,11 +65,11 @@ func TestDoctorSelectedArchive(t *testing.T) {
 		}
 	}
 	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(onlyPushCheckStamp(t), old, old); err != nil {
+	if err := os.Chtimes(archive.PushCheckPath(f.Bare, archivetest.LocalName), old, old); err != nil {
 		t.Fatal(err)
 	}
 	// A pre-upgrade marker has no archive identity.
-	if err := os.WriteFile(filepath.Join(store.CacheDir(), "archive", "last-push"), nil, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(store.CacheDir(), "archive", "last-push"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	before := status(true)
@@ -97,15 +98,6 @@ func TestDoctorSelectedArchive(t *testing.T) {
 	if got := status(true); got != before {
 		t.Fatalf("returning to A changed its status: %q -> %q", before, got)
 	}
-}
-
-func onlyPushCheckStamp(t *testing.T) string {
-	t.Helper()
-	matches, err := filepath.Glob(filepath.Join(store.CacheDir(), "archive", "push-checks", "*"))
-	if err != nil || len(matches) != 1 {
-		t.Fatalf("expected one sender check: %v, %v", matches, err)
-	}
-	return matches[0]
 }
 
 func TestDoctorAfterOfflineIdlePush(t *testing.T) {
