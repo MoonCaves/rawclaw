@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MoonCaves/rawclaw/internal/archive/archivetest"
+	"github.com/MoonCaves/rawclaw/internal/store"
 )
 
 // countSpawns swaps the spawn seam for a counter so gate tests observe spawn
@@ -282,5 +285,44 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 	// Only the grandchild still has a reader after killing and waiting for the worker.
 	if _, err := io.WriteString(writer, "echo"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSearchOverdueSenderAdvice(t *testing.T) {
+	archivetest.Setup(t, "")
+	countSpawns(t)
+	stamp := filepath.Join(store.CacheDir(), "archive", "last-push")
+	now := time.Now()
+	for _, tc := range []struct {
+		name, archive, autosync string
+		age                     time.Duration
+		want                    bool
+	}{
+		{"overdue", "", "", 48 * time.Hour, true},
+		{"fresh", "", "", 0, false},
+		{"archive off", "off", "", 48 * time.Hour, false},
+		{"autosync off", "", "off", 48 * time.Hour, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("RAWCLAW_ARCHIVE", tc.archive)
+			t.Setenv("RAWCLAW_ARCHIVE_AUTOSYNC", tc.autosync)
+			if err := os.Chtimes(stamp, now.Add(-tc.age), now.Add(-tc.age)); err != nil {
+				t.Fatal(err)
+			}
+			root := NewRootCmd(BuildInfo{})
+			var stdout, stderr bytes.Buffer
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			root.SetArgs([]string{"search", archivetest.LocalBeacon, "--json"})
+			if err := root.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if !json.Valid(stdout.Bytes()) || !strings.Contains(stdout.String(), archivetest.LocalBeacon) {
+				t.Fatalf("search result: %s", &stdout)
+			}
+			if got := strings.Contains(stderr.String(), "rawclaw archive status"); got != tc.want {
+				t.Errorf("advice = %q, want warning %t", &stderr, tc.want)
+			}
+		})
 	}
 }

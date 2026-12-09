@@ -46,14 +46,19 @@ var spawnAutosync = spawnAutosyncChild
 // means zero child spawns; the spawn-throttle token limits a burst of
 // invocations to one child per window. Every failure path is silent — a
 // background nicety must never break or noise up a search.
-func maybeAutosync() {
+func maybeAutosync() *archive.Archive {
 	if strings.EqualFold(os.Getenv("RAWCLAW_ARCHIVE_AUTOSYNC"), "off") {
-		return
+		return nil
 	}
 	a, err := archive.Load()
 	if a == nil || err != nil {
-		return
+		return nil
 	}
+	spawnAutosyncIfDue()
+	return a
+}
+
+func spawnAutosyncIfDue() {
 	// Use the archive pull fast path: check freshness before the lock and
 	// recheck while holding it. See internal/archive/pull.go, Pull.
 	if !archive.AutosyncDue(time.Now()) {
