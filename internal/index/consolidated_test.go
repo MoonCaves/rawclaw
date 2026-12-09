@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -410,7 +411,7 @@ func TestPerProjectDBs_ExcludesTheConsolidatedStore(t *testing.T) {
 	if _, err := ConsolidateFrom([]string{src}, false); err != nil {
 		t.Fatal(err)
 	}
-	// Put a copy of a source in the cache dir so the glob has real work to do.
+	// Put a copy of a source in the cache dir so discovery sees a project database.
 	body, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatal(err)
@@ -419,6 +420,9 @@ func TestPerProjectDBs_ExcludesTheConsolidatedStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := os.Mkdir(filepath.Join(store.CacheDir(), "not-a-file.db"), 0755); err != nil {
+		t.Fatal(err)
+	}
 	dbs, err := PerProjectDBs()
 	if err != nil {
 		t.Fatal(err)
@@ -431,6 +435,20 @@ func TestPerProjectDBs_ExcludesTheConsolidatedStore(t *testing.T) {
 	if len(dbs) != 1 {
 		t.Errorf("PerProjectDBs returned %d dbs, want 1", len(dbs))
 	}
+	t.Run("symlink to a source database", func(t *testing.T) {
+		link := filepath.Join(store.CacheDir(), "linked.db")
+		if err := os.Symlink(src, link); err != nil {
+			t.Skipf("cannot create symlink: %v", err)
+		}
+		dirLink := filepath.Join(store.CacheDir(), "linked-dir.db")
+		if err := os.Symlink(filepath.Dir(src), dirLink); err != nil {
+			t.Fatal(err)
+		}
+		dbs, err := PerProjectDBs()
+		if err != nil || !slices.Contains(dbs, link) || slices.Contains(dbs, dirLink) {
+			t.Fatalf("unexpected database symlink discovery: paths=%v err=%v", dbs, err)
+		}
+	})
 }
 
 // TestConsolidate_FoldsTheTopicLayer is the precondition for topics reading the

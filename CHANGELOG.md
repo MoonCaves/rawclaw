@@ -13,6 +13,8 @@ All notable changes to RawClaw are documented in this file.
 
 ### Fixed
 
+- A cache directory ending in `.db` no longer causes search to report a missing project database.
+
 - Claude transcript indexing preserves long text, thinking blocks, tool inputs, and tool results so searches can find terms past the previous cutoffs.
 
 - Project-scoped search and browse include linked worktrees when their shared Git metadata is stored outside the checkout.
