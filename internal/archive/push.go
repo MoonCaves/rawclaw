@@ -590,10 +590,10 @@ func isDir(path string) bool {
 // PushCheckPath returns the selected repository's push-check record for a sender.
 // Like borgmatic's check times, the record belongs to a repository, check type
 // and archive selection. The configured machine directory selects the archives
-// this sender can publish.
+// this sender can publish. Use borgmatic’s match-archives selection encoding.
 func PushCheckPath(remote, sender string) string {
 	repositoryID := fmt.Sprintf("%x", sha256.Sum256([]byte(remote)))
-	selectionID := fmt.Sprintf("%x", sha256.Sum256([]byte("--name "+sender)))
+	selectionID := fmt.Sprintf("%x", sha256.Sum256([]byte("--match-archives "+sender)))
 	return filepath.Join(store.CacheDir(), "archive", "checks", repositoryID, "archives", selectionID)
 }
 

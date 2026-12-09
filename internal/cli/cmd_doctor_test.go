@@ -64,10 +64,7 @@ func TestDoctorSelectedArchive(t *testing.T) {
 			t.Fatalf("init: %v: %s", err, out)
 		}
 	}
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(archive.PushCheckPath(f.Bare, archivetest.LocalName), old, old); err != nil {
-		t.Fatal(err)
-	}
+	beforeTime := f.Archive.LastPush()
 	// A pre-upgrade marker has no archive identity.
 	if err := os.WriteFile(filepath.Join(store.CacheDir(), "archive", "last-push"), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -79,7 +76,7 @@ func TestDoctorSelectedArchive(t *testing.T) {
 	if out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "archive", "pull"); err != nil {
 		t.Fatalf("rebuild clone: %v: %s", err, out)
 	}
-	if got := status(true); got != before {
+	if got := status(true); got != before || !f.Archive.LastPush().Equal(beforeTime) {
 		t.Fatalf("rebuilding A changed its status: %q -> %q", before, got)
 	}
 	bundle := filepath.Join(t.TempDir(), "a.bundle")
@@ -90,12 +87,12 @@ func TestDoctorSelectedArchive(t *testing.T) {
 	if got := status(false); !strings.Contains(got, "No check recorded yet") {
 		t.Fatalf("B before first check: %q", got)
 	}
-	if out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "archive", "push"); err != nil || !strings.Contains(out, "No check recorded yet") {
+	if out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "archive", "push"); err != nil {
 		t.Fatalf("push B: %v: %s", err, out)
 	}
 	status(true)
 	initArchive(f.Bare, "--from-bundle", bundle)
-	if got := status(true); got != before {
+	if got := status(true); got != before || !f.Archive.LastPush().Equal(beforeTime) {
 		t.Fatalf("returning to A changed its status: %q -> %q", before, got)
 	}
 }

@@ -55,7 +55,7 @@ func runAutosyncChild(ctx context.Context, w io.Writer) error {
 	}
 	a.SetTagExporter(localTagExporter()) // ride this machine's tags along
 
-	warnPushCheck(w, a)
+	warnOverduePush(w, a)
 	var failed error
 	rep, err := a.PushLocal(ctx)
 	switch {
