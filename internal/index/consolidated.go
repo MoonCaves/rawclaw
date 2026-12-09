@@ -1394,17 +1394,28 @@ WHERE NOT EXISTS (
 // sessions carry origin_machine on the row, so they belong in the one store
 // exactly like local ones.
 func PerProjectDBs() ([]string, error) {
-	entries, err := filepath.Glob(filepath.Join(store.CacheDir(), "*.db"))
+	dir := store.CacheDir()
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("list cache dbs: %w", err)
 	}
 	out := make([]string, 0, len(entries))
-	for _, e := range entries {
-		base := filepath.Base(e)
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".db" {
+			continue
+		}
+		base := entry.Name()
 		if IsConsolidatedDB(base) || strings.HasPrefix(base, "tombstones") {
 			continue
 		}
-		out = append(out, e)
+		path := filepath.Join(dir, base)
+		// Like go/build's source discovery, follow links only to check for directories.
+		if entry.Type() == os.ModeSymlink {
+			if info, err := os.Stat(path); err == nil && info.IsDir() {
+				continue
+			}
+		}
+		out = append(out, path)
 	}
 	return out, nil
 }
