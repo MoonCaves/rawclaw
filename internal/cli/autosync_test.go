@@ -291,7 +291,7 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 func TestSearchOverdueSenderAdvice(t *testing.T) {
 	f := archivetest.Setup(t, "")
 	countSpawns(t)
-	stamp := archive.PushCheckPath(f.Bare, archivetest.LocalName)
+	stamp := archive.PushCheckPath(f.Bare)
 	now := time.Now()
 	for _, tc := range []struct {
 		name, archive, autosync string

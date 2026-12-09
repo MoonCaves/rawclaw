@@ -587,18 +587,16 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// PushCheckPath returns a sender's last-push record in one repository.
-// Hash the configured Git remote and sender verbatim. This keeps remote URLs
-// out of paths and distinguishes historical names even on case-insensitive disks.
-func PushCheckPath(remote, sender string) string {
+// PushCheckPath returns this machine's local check record for a Git remote.
+// The state directory already belongs to one machine, including after a rename.
+func PushCheckPath(remote string) string {
 	repositoryID := fmt.Sprintf("%x", sha256.Sum256([]byte(remote)))
-	senderID := fmt.Sprintf("%x", sha256.Sum256([]byte(sender)))
-	return filepath.Join(store.CacheDir(), "archive", repositoryID, senderID, "last-push")
+	return filepath.Join(store.CacheDir(), "archive", "checks", repositoryID, "last-push")
 }
 
 // stampPush records a completed check, including a local up-to-date result.
 func (a *Archive) stampPush() {
-	p := PushCheckPath(a.Remote(), a.Name())
+	p := PushCheckPath(a.Remote())
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return
 	}

@@ -15,7 +15,7 @@ import (
 // Exercise the timer failure and recovery with a real, disposable archive.
 func TestDoctorLostArchiveClone(t *testing.T) {
 	f := archivetest.Setup(t, "")
-	stamp := archive.PushCheckPath(f.Bare, archivetest.LocalName)
+	stamp := archive.PushCheckPath(f.Bare)
 	old := time.Now().Add(-timerPushWindow - time.Second)
 	if err := os.Chtimes(stamp, old, old); err != nil {
 		t.Fatal(err)
@@ -53,12 +53,12 @@ func TestDoctorSelectedArchive(t *testing.T) {
 		}
 		return out
 	}
-	initArchive := func(remote string, options ...string) {
+	initArchive := func(remote, name string, options ...string) {
 		t.Helper()
 		if err := os.Remove(filepath.Join(store.CacheDir(), "archive-config.json")); err != nil {
 			t.Fatal(err)
 		}
-		args := append([]string{"archive", "init", remote, "--name", archivetest.LocalName}, options...)
+		args := append([]string{"archive", "init", remote, "--name", name}, options...)
 		out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", args...)
 		if err != nil {
 			t.Fatalf("init: %v: %s", err, out)
@@ -83,7 +83,7 @@ func TestDoctorSelectedArchive(t *testing.T) {
 	if out, err := runCmd(t, NewRootCmd(BuildInfo{}), "", "archive", "export-bundle", bundle); err != nil {
 		t.Fatalf("export A: %v: %s", err, out)
 	}
-	initArchive(newBareRemote(t))
+	initArchive(newBareRemote(t), archivetest.LocalName)
 	if got := status(false); !strings.Contains(got, "No check recorded yet") {
 		t.Fatalf("B before first check: %q", got)
 	}
@@ -91,9 +91,14 @@ func TestDoctorSelectedArchive(t *testing.T) {
 		t.Fatalf("push B: %v: %s", err, out)
 	}
 	status(true)
-	initArchive(f.Bare, "--from-bundle", bundle)
+	initArchive(f.Bare, archivetest.LocalName, "--from-bundle", bundle)
 	if got := status(true); got != before || !f.Archive.LastPush().Equal(beforeTime) {
 		t.Fatalf("returning to A changed its status: %q -> %q", before, got)
+	}
+	// Renaming this machine's archive directory keeps its sender identity.
+	initArchive(f.Bare, "renamed")
+	if got := status(true); got != before || !f.Archive.LastPush().Equal(beforeTime) {
+		t.Fatalf("renaming this machine changed its status: %q -> %q", before, got)
 	}
 }
 

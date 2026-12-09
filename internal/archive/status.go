@@ -80,7 +80,7 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 }
 
 // LastPush returns the selected sender’s last completed local push check.
-func (a *Archive) LastPush() time.Time { return stampTime(PushCheckPath(a.Remote(), a.Name())) }
+func (a *Archive) LastPush() time.Time { return stampTime(PushCheckPath(a.Remote())) }
 
 // PushOverdue checks only this sender's last completed local push check.
 func (a *Archive) PushOverdue() bool {
