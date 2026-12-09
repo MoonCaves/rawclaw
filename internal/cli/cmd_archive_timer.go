@@ -23,7 +23,7 @@ func newArchiveEnableTimerCmd() *cobra.Command {
 		Long: "Install an hourly `rawclaw archive push` under your user account, so this machine's " +
 			"transcripts keep flowing to the archive even when you aren't running searches: a " +
 			"launchd agent on macOS (~/Library/LaunchAgents), a systemd user timer on Linux " +
-			"(~/.config/systemd/user). Re-run to replace an older timer with the current --timeout 0 registration, so a large first clone can finish.\n\n" +
+			"(~/.config/systemd/user). Re-running replaces rawclaw's own registration in place.\n\n" +
 			"--eject removes exactly what enable-timer installed — the scheduler registration and " +
 			"rawclaw's own files — and touches nothing else. Ejecting with nothing installed is a " +
 			"clean no-op.",
