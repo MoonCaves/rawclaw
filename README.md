@@ -179,7 +179,7 @@ rawclaw "monthly billing for the paid tier" --vector   # lexical + semantic, fus
 - **Local, fully private:** Ollama — no API key, nothing leaves your machine.
 - **Hosted:** OpenAI, Voyage, or any OpenAI-compatible gateway (`RAWCLAW_EMBED_WIRE=openai` + `RAWCLAW_EMBED_KEY`).
 
-Vectors live as BLOBs in the same single on-disk store a search reads, alongside the keyword index; cosine scoring and fusion run in pure Go — no LLM, no extra service, no numpy, no GPU. Searches use keywords by default, including when an endpoint is configured.
+Vectors built by `--reindex-vectors` live in the consolidated store alongside the keyword index. A forced `--reindex` search reads the per-project indexes. If it reports `vector_unavailable`, repeat the same query and filters without `--reindex` to search the consolidated vectors. Cosine scoring and fusion run in pure Go — no LLM, no extra service, no numpy, no GPU. Searches use keywords by default, including when an endpoint is configured.
 
 ### Topic tags and routine verdicts — where the conversation pivoted
 

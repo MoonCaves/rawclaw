@@ -220,7 +220,7 @@ func SearchSelected(rawQuery string, scope []view.Scope, opts SearchOpts, embedd
 		env.Complete = false
 		env.Warnings = append(env.Warnings, Warning{
 			Code:    "vector_unavailable",
-			Message: "semantic search found no readable vectors in a searched index; returned keyword matches there. Run `rawclaw --reindex-vectors` to build the semantic index.",
+			Message: "A searched index had no readable vectors, so only its keyword matches are included. `rawclaw --reindex-vectors` builds vectors in the consolidated store used by ordinary search.",
 		})
 	}
 	return env, picked
