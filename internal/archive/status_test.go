@@ -148,7 +148,7 @@ func TestStatus_OverdueOwnSyncStamps(t *testing.T) {
 
 	// Age the push stamp beyond the window; leave the pull stamp absent.
 	old := time.Now().Add(-2 * staleAfter)
-	if err := os.Chtimes(pushStampPath(), old, old); err != nil {
+	if err := os.Chtimes(PushCheckPath(a.Remote()), old, old); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(pullStampPath()); err != nil && !os.IsNotExist(err) {
@@ -187,7 +187,7 @@ func TestPushLocal_UpToDateStampsSync(t *testing.T) {
 	}
 
 	old := time.Now().Add(-2 * staleAfter)
-	if err := os.Chtimes(pushStampPath(), old, old); err != nil {
+	if err := os.Chtimes(PushCheckPath(a.Remote()), old, old); err != nil {
 		t.Fatal(err)
 	}
 
@@ -198,7 +198,7 @@ func TestPushLocal_UpToDateStampsSync(t *testing.T) {
 	if rep.Committed || rep.Pushed {
 		t.Fatalf("second push not a no-op: %+v", rep)
 	}
-	st, err := os.Stat(pushStampPath())
+	st, err := os.Stat(PushCheckPath(a.Remote()))
 	if err != nil {
 		t.Fatalf("push stamp missing after no-op sync: %v", err)
 	}

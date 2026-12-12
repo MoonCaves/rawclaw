@@ -150,6 +150,7 @@ func NewRootCmd(build BuildInfo) *cobra.Command {
 	root.AddCommand(archiveCmd)
 	root.AddCommand(newLiveCmd())
 	root.AddCommand(newDeleteCmd())
+	root.AddCommand(newDoctorCmd())
 	root.AddCommand(newSetupCmd())
 	root.AddCommand(newUpgradeCmd(build))
 	root.AddCommand(newVersionCmd(build))

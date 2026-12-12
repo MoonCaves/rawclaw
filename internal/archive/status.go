@@ -24,7 +24,7 @@ type StatusReport struct {
 	Remote       string          // configured remote URL
 	Clone        string          // local clone path
 	CloneOK      bool            // a COMPLETED clone exists (sentinel present — ensureClone's own predicate)
-	LastPush     time.Time       // last successful push sync from this machine, incl. verified no-ops (zero = never)
+	LastPush     time.Time       // last completed local push check for this sender, including offline no-ops (zero = never)
 	LastPull     time.Time       // last successful pull on this machine (zero = never)
 	PushOverdue  bool            // a recorded push sync exists but is older than the window (never ≠ overdue)
 	PullOverdue  bool            // a recorded pull exists but is older than the window (never ≠ overdue)
@@ -48,7 +48,7 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 	st := StatusReport{
 		Remote:   a.cfg.Remote,
 		Clone:    a.clone,
-		LastPush: stampTime(pushStampPath()),
+		LastPush: a.LastPush(),
 		LastPull: stampTime(pullStampPath()),
 	}
 	now := time.Now()
@@ -79,9 +79,12 @@ func (a *Archive) Status(ctx context.Context) (StatusReport, error) {
 	return st, nil
 }
 
-// PushOverdue checks only this sender's recorded last successful push.
+// LastPush returns the selected sender’s last completed local push check.
+func (a *Archive) LastPush() time.Time { return stampTime(PushCheckPath(a.Remote())) }
+
+// PushOverdue checks only this sender's last completed local push check.
 func (a *Archive) PushOverdue() bool {
-	return overdueAt(stampTime(pushStampPath()), time.Now())
+	return overdueAt(a.LastPush(), time.Now())
 }
 
 // overdueAt reports whether a recorded own-sync stamp is older than the

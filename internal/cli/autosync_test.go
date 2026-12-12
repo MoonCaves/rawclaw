@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoonCaves/rawclaw/internal/archive"
 	"github.com/MoonCaves/rawclaw/internal/archive/archivetest"
-	"github.com/MoonCaves/rawclaw/internal/store"
 )
 
 // countSpawns swaps the spawn seam for a counter so gate tests observe spawn
@@ -289,9 +289,9 @@ func TestAutosyncInheritedHandleOwnsLockUntilChildExit(t *testing.T) {
 }
 
 func TestSearchOverdueSenderAdvice(t *testing.T) {
-	archivetest.Setup(t, "")
+	f := archivetest.Setup(t, "")
 	countSpawns(t)
-	stamp := filepath.Join(store.CacheDir(), "archive", "last-push")
+	stamp := archive.PushCheckPath(f.Bare)
 	now := time.Now()
 	for _, tc := range []struct {
 		name, archive, autosync string
